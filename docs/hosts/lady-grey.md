@@ -1,6 +1,6 @@
 # lady-grey
 
-Surface Pro 4 (i5-6300U, 8 GB, 256 GB), x86_64, **Fedora 45** (the only non-Debian host), touchscreen. LAN `192.168.86.25`. Home Assistant wall tablet: a [Capcom](../services/capcom.md) dashboard, with the Hubbl photo frame when idle. No audio. [host.conf](../../hosts/lady-grey/host.conf) runs Snoot and Pupshow (no Houstn: it sleeps, so Glances rarely reports); [bootstrap](../../hosts/lady-grey/bootstrap) owns the desktop.
+Surface Pro 4 (i5-6300U, 8 GB, 256 GB), x86_64, **Fedora 45** (the only non-Debian host), touchscreen. LAN `192.168.86.25`. Home Assistant wall tablet: a [Capcom](../services/capcom.md) dashboard, with the Hubbl photo frame when idle. No audio. [host.conf](../../hosts/lady-grey/host.conf) runs Snoot and Pupshow (no Houstn: it is not expected to be on 24/7); [bootstrap](../../hosts/lady-grey/bootstrap) owns the desktop.
 
 Verified live: linux-surface kernel and touch, niri/Noctalia, the kiosk workspaces. Not yet verified: the photo frame and a Capcom workspace.
 

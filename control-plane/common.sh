@@ -112,6 +112,15 @@ check_url() {
       printf "      %-5s  FAIL     %s — no response\n" "$tier" "$url"
       return 1
     fi
+  elif [[ "$http_code" == 5* ]]; then
+    # Every checked URL is the app or Caddy in front of it, so 5xx means the
+    # app is down or failing (a 502 is Caddy reporting a dead upstream).
+    if $warn_only; then
+      printf "      %-5s  WARNING  %s — HTTP %s (VPN-dependent)\n" "$tier" "$url" "$http_code"
+    else
+      printf "      %-5s  FAIL     %s — HTTP %s\n" "$tier" "$url" "$http_code"
+      return 1
+    fi
   else
     printf "      %-5s  OK       %s — HTTP %s\n" "$tier" "$url" "$http_code"
   fi

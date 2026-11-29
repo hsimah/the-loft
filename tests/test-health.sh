@@ -55,11 +55,23 @@ assert_contains "$out" "WARNING" "warn-only transport failure warns"
 MOCK_HTTP=000 helper "check_url http://unused local"
 assert_eq "$status" 1 "HTTP 000 without a transport error is not a response"
 
-for code in 200 302 401 403 502; do
+for code in 200 302 401 403 404; do
   MOCK_HTTP=$code helper "check_url http://unused local"
   assert_eq "$status" 0 "HTTP ${code} counts as reachable"
   assert_contains "$out" "HTTP ${code}" "HTTP ${code} is reported"
 done
+
+for code in 500 502 503 504; do
+  MOCK_HTTP=$code helper "check_url http://unused local"
+  assert_eq "$status" 1 "HTTP ${code} fails"
+  assert_contains "$out" "FAIL" "HTTP ${code} reports FAIL"
+  assert_contains "$out" "HTTP ${code}" "HTTP ${code} is reported"
+  assert_absent   "$out" "OK"   "HTTP ${code} never reports OK"
+done
+
+MOCK_HTTP=502 helper "check_url http://unused local true"
+assert_eq "$status" 0 "warn-only HTTP 502 passes"
+assert_contains "$out" "WARNING" "warn-only HTTP 502 warns"
 
 # ── check_containers ─────────────────────────────────────────────────────────
 helper "$CONTAINERS"

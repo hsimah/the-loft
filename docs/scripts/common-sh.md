@@ -10,10 +10,10 @@
 |---|---|
 | `compose_args_for service` | `-f` args for base + host override (word-split; no spaces in paths) |
 | `check_containers args service` | Every active Compose service must be running and healthy (if it has a healthcheck); polls 5 s for up to 30 s |
-| `check_url url tier [warn_only]` | 5 s `curl -k`; any HTTP status passes, transport failure fails |
+| `check_url url tier [warn_only]` | 5 s `curl -k`; 5xx and transport failure fail (warn with `warn_only`), other statuses pass |
 | `check_endpoint label [warn_only]` | Runs a label's local/lan/ssl URLs |
 | `check_web_ui service` | Runs the service's labels from host.conf |
 
-URL checks are reachability only: 401/403/500/502 pass and certificates are not verified. Inactive profiles are skipped.
+URL checks test that the app answers: 401/403/404 pass, 5xx fails (behind Caddy a 502 means the app is down), and certificates are not verified. Inactive profiles are skipped.
 
 host.conf maps `SERVICE_ENDPOINTS[_WARN]` (service → labels) and `HEALTH_URLS[_WARN]` (`label:tier` → URL). Tests: `bash tests/run.sh`.

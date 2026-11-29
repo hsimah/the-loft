@@ -113,7 +113,7 @@ services:
         max-file: "3"
 
   audiobookshelf:
-    image: ghcr.io/advplyr/audiobookshelf:2.37.2
+    image: ghcr.io/advplyr/audiobookshelf:2.38.0
     container_name: audiobookshelf
     user: "${PUID}:${PGID}"
     environment:

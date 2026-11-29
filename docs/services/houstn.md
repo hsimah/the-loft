@@ -1,6 +1,6 @@
 # Houstn — monitoring and dashboard
 
-[Compose](../../services/houstn/docker-compose.yml) profiles: `hub` (Beszel, Uptime Kuma, Homepage) on space-needle only; `metrics` (host-network Glances on 61208) everywhere. Space-needle uses `hub,metrics`. Viking's override runs Glances only. Beszel agents are [Snoot](snoot.md).
+[Compose](../../services/houstn/docker-compose.yml) profiles: `hub` (Beszel, Uptime Kuma, Homepage) on space-needle only; `metrics` (host-network Glances on 61208) on every host except lady-grey. Space-needle uses `hub,metrics`. Viking's override runs Glances only. Beszel agents are [Snoot](snoot.md).
 
 ## Configuration
 
@@ -9,7 +9,7 @@
 - Homepage: [homepage-config](../../services/houstn/homepage-config), bind-mounted from the repo.
 - Glances: [glances.conf](../../services/houstn/glances.conf). The space-needle override adds `/mammoth` and the remote host mappings (Viking maps to its Tailscale IP).
 
-The Fleet row shows CPU, memory and deployed commit per host from Glances; lady-grey is left out because it sleeps. The commit marker is written by Git hooks on checkout/merge, not by container deploys.
+The Fleet row shows CPU, memory and deployed commit per host from Glances. The commit marker is written by Git hooks on checkout/merge, not by container deploys.
 
 ## Operations
 

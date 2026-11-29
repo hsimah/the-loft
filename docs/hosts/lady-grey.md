@@ -1,6 +1,6 @@
 # lady-grey
 
-Surface Pro 4 (i5-6300U, 8 GB, 256 GB), x86_64, **Fedora 45** (the only non-Debian host), touchscreen. LAN `192.168.86.25`. Home Assistant wall tablet: a [Capcom](../services/capcom.md) dashboard, with the Hubbl photo frame when idle. No audio. [host.conf](../../hosts/lady-grey/host.conf) runs Snoot, Houstn metrics and Pupshow; [bootstrap](../../hosts/lady-grey/bootstrap) owns the desktop.
+Surface Pro 4 (i5-6300U, 8 GB, 256 GB), x86_64, **Fedora 45** (the only non-Debian host), touchscreen. LAN `192.168.86.25`. Home Assistant wall tablet: a [Capcom](../services/capcom.md) dashboard, with the Hubbl photo frame when idle. No audio. [host.conf](../../hosts/lady-grey/host.conf) runs Snoot and Pupshow (no Houstn: it sleeps, so Glances rarely reports); [bootstrap](../../hosts/lady-grey/bootstrap) owns the desktop.
 
 Verified live: linux-surface kernel and touch, niri/Noctalia, the kiosk workspaces. Not yet verified: the photo frame and a Capcom workspace.
 
@@ -36,7 +36,7 @@ Differences from the Debian hosts, all handled by setup and the bootstrap:
 - The admin group is `wheel`; cron is `cronie`; Docker CE comes from Docker's Fedora repo.
 - The touchscreen is Intel IPTS, which needs the [linux-surface](https://github.com/linux-surface/linux-surface) kernel and `iptsd` from linux-surface's repo. `linux-surface-default-watchdog.path` keeps that kernel the default after Fedora kernel updates. Check with `uname -r` (ends `.surface.fc45`) and `systemctl list-units 'iptsd*'`. Secure Boot is off; turning it on needs `surface-secureboot` and a MOK enrolment at the console (password `surface`).
 - greetd runs on VT1 in place of `getty@tty1`; Ctrl+Alt+F2 gives a text console.
-- firewalld is on. The bootstrap opens 61208 (Glances) and 45876 (Beszel agent); SSH is open by default. Pupshow listens on loopback only.
+- firewalld is on. The bootstrap opens 45876 (Beszel agent); SSH is open by default. Pupshow listens on loopback only.
 - SELinux is enforcing. Docker CE does not label containers (`selinux-enabled` is off), so bind mounts need no `:z`. If the kiosk does not start, check `sudo ausearch -m avc -ts boot`.
 
 ## Dashboard login
@@ -56,5 +56,5 @@ The Surface Pro 4 uses a Marvell 88W8897 on PCIe (`mwifiex_pcie`), from the Marv
 1. Fedora 45 Everything netinstall, x86_64 ([releases](https://fedoraproject.org/misc#everything)). Hold Volume Down + Power to boot USB with the Type Cover attached; Secure Boot can stay on.
 2. Software Selection: Minimal Install with the **Common NetworkManager Submodules** add-on (without it the installed system has no Wi-Fi support). Host name `lady-grey`. User `adminhabl`, made administrator; root account disabled. Join Wi-Fi in Network & Host Name: the install downloads packages.
 3. `sudo dnf install git`, key SSH, clone to `/srv/the-loft` per [fresh host](../scripts/setup.md#fresh-host).
-4. Record the address and Wi-Fi interface in host.conf. Create Houstn (`COMPOSE_PROFILES=metrics`), Snoot (new Beszel system) and, when ready, Pupshow `.env` files.
+4. Record the address and Wi-Fi interface in host.conf. Create Snoot (new Beszel system) and, when ready, Pupshow `.env` files.
 5. `/srv/the-loft/loft-ctl setup`, reboot, and check: kiosk on the dashboard, touch scrolling, photo frame after idle and dismissed by touch, metrics, and recovery after rebooting with Capcom down.

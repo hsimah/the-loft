@@ -136,14 +136,12 @@ systemctl set-default graphical.target > /dev/null 2>&1
 info "greetd enabled; reboot to start the kiosk"
 
 # ── Firewall ──────────────────────────────────────────────────────────────
-# Fedora enables firewalld. Glances (Houstn) and the Beszel agent (Snoot) use
-# host networking, so their ports must be opened; SSH is open by default.
+# Fedora enables firewalld. The Beszel agent (Snoot) uses host networking, so
+# its port must be opened; SSH is open by default.
 if systemctl is-active -q firewalld; then
-  for port in 61208/tcp 45876/tcp; do
-    firewall-cmd -q --permanent --add-port="$port"
-  done
+  firewall-cmd -q --permanent --add-port=45876/tcp
   firewall-cmd -q --reload
-  info "firewalld: opened 61208/tcp (Glances) and 45876/tcp (Beszel agent)"
+  info "firewalld: opened 45876/tcp (Beszel agent)"
 fi
 
 # ── Always on ─────────────────────────────────────────────────────────────

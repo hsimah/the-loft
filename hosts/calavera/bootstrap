@@ -275,6 +275,29 @@ echo 'ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="1286", ATTR{power/autosu
   > /etc/udev/rules.d/99-surface-wifi.rules
 info "Marvell WiFi USB autosuspend disabled"
 
+# Lock the NetworkManager connection to WIFI_BSSID. With two BSSIDs for the SSID
+# (one mesh node's 2.4 and 5 GHz radios), NetworkManager gives wpa_supplicant
+# bgscan "simple:30:-65:300": an off-channel scan every 5 min that holds all
+# traffic for ~4 s and drops the Snapcast connection. A BSSID-locked connection
+# gets no bgscan. Applies on the next activation, never mid-setup, since setup
+# usually runs over this link. Hosts without NetworkManager have no bgscan.
+if [[ -n "${WIFI_BSSID:-}" && "${WIFI_DHCP_UNIT:-}" == "NetworkManager" ]]; then
+  wifi_con="$(nmcli -g GENERAL.CONNECTION device show "$WIFI_IFACE" 2>/dev/null)"
+  if [[ -z "$wifi_con" ]]; then
+    warn "Wi-Fi BSSID lock skipped: ${WIFI_IFACE} has no active connection; rerun setup once it does"
+  else
+    # -g escapes the colons in MAC addresses.
+    wifi_bssid="$(nmcli -g 802-11-wireless.bssid connection show "$wifi_con")"
+    wifi_bssid="${wifi_bssid//\\/}"
+    if [[ "${wifi_bssid^^}" == "${WIFI_BSSID^^}" ]]; then
+      info "Wi-Fi '${wifi_con}' already locked to ${WIFI_BSSID}"
+    else
+      nmcli connection modify "$wifi_con" 802-11-wireless.bssid "$WIFI_BSSID"
+      warn "Wi-Fi '${wifi_con}' locked to ${WIFI_BSSID}; apply with: sudo nmcli connection up '${wifi_con}'"
+    fi
+  fi
+fi
+
 # ── USB DAC power and volume ─────────────────────────────────────────────
 # loft-dac keeps the DAC out of USB runtime suspend and sets its hardware
 # volume to AUDIO_VOLUME. udev starts it whenever the card named AUDIO_CARD

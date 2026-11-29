@@ -41,6 +41,8 @@ Screen never wakes: compare live stream IDs with `/etc/default/loft-dashboard-po
 
 Marvell USB adapter `wlx501ac51167c0` under NetworkManager; udev disables USB autosuspend for vendor 1286. Firmware crashes need a **module reload** (`mwifiex_usb`), not just a NetworkManager restart, so the watchdog runs every 2 minutes with `WIFI_FW_MODULE` set explicitly (sysfs discovery returns `usbcore`). Cron needs `/sbin` and `/usr/sbin` on PATH. The watchdog only acts when the interface has no IPv4.
 
+The bootstrap locks the connection to `WIFI_BSSID` in host.conf. Without the lock, NetworkManager runs a background scan every 5 minutes because it sees two BSSIDs, the mesh node's 2.4 and 5 GHz radios. Each scan holds traffic for about 4 s, and Snapclient logs `Not enough frames`, `Time sync request failed` and a reconnect, about 303 s apart. The lock takes effect on the next activation (`sudo nmcli connection up <name>`). If the node is replaced, Wi-Fi will not reconnect until `WIFI_BSSID` is updated or cleared with `sudo nmcli connection modify <name> 802-11-wireless.bssid ''`.
+
 ```bash
 journalctl -t loft-wifi-watchdog --since '1 day ago'
 sudo sh -c '. /etc/default/loft-wifi-watchdog && /usr/local/bin/loft-wifi-watchdog'

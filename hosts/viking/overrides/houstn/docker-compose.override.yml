@@ -2,7 +2,7 @@
 # Explicit replacement prevents hub/profile settings from starting LAN services.
 services: !override
   glances:
-    image: nicolargo/glances:4.5.5-full
+    image: nicolargo/glances:4.5.9-full
     container_name: glances
     restart: unless-stopped
     network_mode: host

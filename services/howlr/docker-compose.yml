@@ -1,7 +1,7 @@
 services:
   # ── Server profile ──────────────────────────────────────────────
   music-assistant:
-    image: ghcr.io/music-assistant/server:2.10.1
+    image: ghcr.io/music-assistant/server:2.10.14
     container_name: howlr
     profiles:
       - server

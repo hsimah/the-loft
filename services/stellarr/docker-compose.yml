@@ -113,7 +113,7 @@ services:
         max-file: "3"
 
   audiobookshelf:
-    image: ghcr.io/advplyr/audiobookshelf:2.37.2
+    image: ghcr.io/advplyr/audiobookshelf:2.38.0
     container_name: audiobookshelf
     user: "${PUID}:${PGID}"
     environment:
@@ -212,7 +212,10 @@ services:
       - "host.docker.internal:host-gateway"
 
   bazarr:
-    image: lscr.io/linuxserver/bazarr:v1.6.2-ls371
+    # Development build: stable 1.6.2 has no fix for GHSA-2876-64fx-p4m9.
+    # Return to a stable tag once 1.6.3 ships. Beta schema migrations may
+    # block a plain rollback to 1.6.2: back up /opt/bazarr first.
+    image: lscr.io/linuxserver/bazarr:development-v1.6.3-beta.43-ls42
     container_name: bazarr
     logging:
       driver: json-file

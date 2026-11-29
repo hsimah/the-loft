@@ -5,7 +5,7 @@
 ## Configuration
 
 - [.env.example](../../services/houstn/.env.example): profiles and `HOMEPAGE_VAR_*` widget credentials.
-- Beszel: `/opt/houstn/beszel/data`. Uptime Kuma: `/opt/houstn/uptime/data` (held on 1.x).
+- Beszel: `/opt/houstn/beszel/data`. Uptime Kuma: `/opt/houstn/uptime/data` (2.x; no rollback to 1.x data).
 - Homepage: [homepage-config](../../services/houstn/homepage-config), bind-mounted from the repo.
 - Glances: [glances.conf](../../services/houstn/glances.conf). The space-needle override adds `/mammoth` and the remote host mappings (Viking maps to its Tailscale IP).
 

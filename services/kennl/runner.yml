@@ -1,4 +1,4 @@
-# forgejo-runner 13.2.0 configuration. Keys come from `forgejo-runner
+# forgejo-runner 13.2.2 configuration. Keys come from `forgejo-runner
 # generate-config` for the pinned version; regenerate and diff on upgrades.
 # The runner token is never tracked: it comes from RUNNER_TOKEN in
 # services/kennl/.env (docs/services/kennl.md#setup).

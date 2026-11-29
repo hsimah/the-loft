@@ -10,7 +10,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${ROOT}/tests/lib/assert.sh"
 require podman curl jq
 
-PHP_IMAGE=docker.io/library/php:8.4.27-fpm-alpine
+PHP_IMAGE=docker.io/library/php:8.4.28-fpm-alpine
 NGINX_IMAGE=docker.io/library/nginx:1.30.7-alpine
 PASSWORD=disposable-test-password-2026
 

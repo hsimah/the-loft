@@ -1,7 +1,7 @@
 # Hubbl — Immich photo library.
 #
-# Adapted from the upstream v3.2.4 release compose
-# (https://github.com/immich-app/immich/releases/download/v3.2.4/docker-compose.yml)
+# Adapted from the upstream v3.4.2 release compose
+# (https://github.com/immich-app/immich/releases/download/v3.4.2/docker-compose.yml)
 # to fleet conventions: loft names, no published ports (Caddy fronts it),
 # unless-stopped, capped json-file logging, and host paths from host.conf
 # instead of upstream's UPLOAD_LOCATION/DB_DATA_LOCATION indirection.
@@ -12,7 +12,7 @@
 # digests — they are part of the release contract, not independent choices.
 services:
   hubbl:
-    image: ghcr.io/immich-app/immich-server:v3.2.4
+    image: ghcr.io/immich-app/immich-server:v3.4.2
     container_name: hubbl
     restart: unless-stopped
     logging:
@@ -54,7 +54,7 @@ services:
     # device_cgroup_rules/devices from upstream's hwaccel.ml.yml) uses the
     # same iGPU as Plex and the server's own transcoding — opt in only after
     # reading the contention note in docs/services/hubbl.md.
-    image: ghcr.io/immich-app/immich-machine-learning:v3.2.4
+    image: ghcr.io/immich-app/immich-machine-learning:v3.4.2
     container_name: hubbl-ml
     restart: unless-stopped
     logging:
@@ -64,11 +64,12 @@ services:
         max-file: "3"
     environment:
       TZ: ${TZ}
+      MACHINE_LEARNING_MODEL_REVISION: v2
     volumes:
       - model-cache:/cache
 
   redis:
-    image: docker.io/valkey/valkey:9@sha256:70739f85ad2ee01a726a965584a0f94895f01b0c60b3cc8b0aeef11eaa6888cf
+    image: docker.io/valkey/valkey:9@sha256:418652cfb58ef879d4978c33553735d7147016032d5aefaa14c828e611eb9dfd
     container_name: hubbl-redis
     restart: unless-stopped
     logging:
@@ -115,9 +116,9 @@ services:
   # server, so this pin must move with the server tag above.
   #   docs/operations/onedrive-migration.md
   cli:
-    image: node:22.21.1-alpine
+    image: node:22.23.5-alpine
     container_name: hubbl-cli
-    entrypoint: ["npx", "--yes", "@immich/cli@3.2.4"]
+    entrypoint: ["npx", "--yes", "@immich/cli@3.4.2"]
     logging:
       driver: json-file
       options:

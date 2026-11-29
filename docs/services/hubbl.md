@@ -49,4 +49,4 @@ The `hubbl-redis` and `hubbl-db` digests are upstream's own, part of the release
 - **Slow first pass:** face detection and smart search run over every asset on CPU. Check `hubbl-ml` logs for progress.
 - **Apparent duplicates:** Immich deduplicates by checksum, so re-running an import is safe. Genuine source duplicates resolve in Immich's duplicate view, not in staging.
 
-Pins come from the upstream v3.2.4 release compose.
+Pins come from the upstream v3.4.2 release compose.

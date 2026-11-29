@@ -13,6 +13,7 @@ Items needing live evidence or a decision. None of these are done unless stated.
 | Capcom | The Bluetooth integration cannot reach BlueZ (`manager._bus` is None); fix or disable it |
 | Audiobookshelf | Verify Android, a second phone and cross-device progress sync |
 | Stellarr | Hardlink-safe imports need a shared-parent mount migration |
+| Bazarr | On a development build (`development-v1.6.3-beta.43-ls42`) because stable 1.6.2 has no fix for GHSA-2876-64fx-p4m9. Move to the stable `v1.6.3` tag when it ships, then delete the pre-beta backup `/opt/bazarr-1.6.2-*.tgz` |
 | Beszel | Confirm hub-side resolution and per-system tokens |
 | Exposure | Check live Cloudflare hostnames, Plex Remote Access/router state and granted Google scopes |
 | Images | Find a maintained Snapclient image (Fjord's Debian-built snapclient is a candidate for the other clients once proven); check Jackett self-update |

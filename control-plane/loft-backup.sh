@@ -1,17 +1,13 @@
 #!/usr/bin/env bash
 # loft-backup.sh — encrypted off-site backups: restic to Google Drive through rclone.
 #
-#   loft-backup init               # create the restic repositories (once)
+#   loft-backup init               # create the restic repository (once)
 #   loft-backup backup [job...]    # nightly; default: every job in BACKUP_JOBS
 #   loft-backup check              # weekly: prune, verify, and flag stale jobs
 #
 # Installed by setup.sh to /usr/local/bin/loft-backup and run by systemd timers.
 # Configuration comes from /etc/default/loft-backup (BACKUP_* — from host.conf).
-#
-# Two repositories with two passwords. The vault repository holds Mercurius
-# (Paperless and the wiki) only; its password file lives inside the vault, so
-# nothing here can read vault backups while /mercurius is locked, and a stolen
-# root disk cannot decrypt them. The open repository holds Forgejo.
+# One repository, <remote>/open, holds every job.
 #   docs/operations/backups.md
 set -uo pipefail
 
@@ -21,7 +17,7 @@ PATH="${PATH}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 : "${BACKUP_REMOTE:=}"
 : "${BACKUP_JOBS:=mercurius forgejo}"
 : "${BACKUP_RCLONE_CONFIG:=/etc/loft/rclone/gdrive.conf}"
-: "${BACKUP_OPEN_PASSWORD_FILE:=/etc/loft/restic/open.pass}"
+: "${BACKUP_PASSWORD_FILE:=/etc/loft/restic/open.pass}"
 : "${BACKUP_STATE_DIR:=/var/lib/loft/backup}"
 : "${BACKUP_NTFY_URL:=}"
 : "${BACKUP_PUSH_FILE:=/etc/loft/backup-push}"
@@ -30,23 +26,13 @@ PATH="${PATH}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 : "${BACKUP_HOST:=$(hostname)}"
 : "${BACKUP_REQUIRE_ROOT:=1}"
 
-: "${MERCURIUS_MOUNT:=/mercurius}"
-: "${MERCURIUS_MAPPER_DEV:=/dev/mapper/mercurius}"
+: "${MERCURIUS_DIR:=/mammoth/mercurius}"
 : "${FORGEJO_CONFIG_DIR:=/opt/kennl/forgejo/config}"
 
-# The vault's password file sits on the vault; backup/stage holds the export
-# and database dump so no plaintext copy of either reaches the plain disk.
-VAULT_BACKUP_DIR="${MERCURIUS_MOUNT}/backup"
-VAULT_STAGE_DIR="${VAULT_BACKUP_DIR}/stage"
-: "${BACKUP_VAULT_PASSWORD_FILE:=${VAULT_BACKUP_DIR}/restic.pass}"
-
-# Open-zone staging is plaintext on the root disk, removed after every run.
-OPEN_STAGE_DIR="${BACKUP_STATE_DIR}/stage"
+# Staging is plaintext on the root disk, removed after every run.
+STAGE_DIR="${BACKUP_STATE_DIR}/stage"
 CACHE_DIR="${BACKUP_STATE_DIR}/cache"
 LOCK_FILE="${BACKUP_STATE_DIR}/backup.lock"
-
-# Skipped is not a failure: a locked vault is the normal state after a reboot.
-RC_SKIP=2
 
 log() { echo "[$(date -Is)] $*"; }
 die() { log "ERROR: $*"; exit 1; }
@@ -60,9 +46,7 @@ notify() { # message
 
 # Report a job to its Uptime Kuma push monitor, which Homepage's Backups tile
 # reads. BACKUP_PUSH_FILE holds one "<job> <push URL>" per line (the URLs carry
-# tokens, so the file stays out of the repo). A skipped job pushes nothing: its
-# monitor goes down when the heartbeat interval lapses, which is the alarm for
-# a vault left locked.
+# tokens, so the file stays out of the repo).
 push() { # job up|down
   local url
   [[ -r "$BACKUP_PUSH_FILE" ]] || return 0
@@ -72,28 +56,12 @@ push() { # job up|down
     || log "could not reach Uptime Kuma for ${1}"
 }
 
-vault_unlocked() {
-  [[ "$(findmnt -n -o SOURCE --mountpoint "$MERCURIUS_MOUNT" 2> /dev/null || true)" == "$MERCURIUS_MAPPER_DEV" ]]
-}
+is_job() { [[ "$1" == mercurius || "$1" == forgejo ]]; }
 
-job_repo() { # job → vault|open
-  case "$1" in
-    mercurius) echo vault ;;
-    forgejo) echo open ;;
-    *) return 1 ;;
-  esac
-}
-
-password_file() { # vault|open
-  if [[ "$1" == vault ]]; then echo "$BACKUP_VAULT_PASSWORD_FILE"; else echo "$BACKUP_OPEN_PASSWORD_FILE"; fi
-}
-
-# rs <vault|open> <restic args...>
+# rs <restic args...>
 rs() {
-  local repo="$1"
-  shift
-  RESTIC_REPOSITORY="rclone:${BACKUP_REMOTE}/${repo}" \
-    RESTIC_PASSWORD_FILE="$(password_file "$repo")" \
+  RESTIC_REPOSITORY="rclone:${BACKUP_REMOTE}/open" \
+    RESTIC_PASSWORD_FILE="$BACKUP_PASSWORD_FILE" \
     RESTIC_CACHE_DIR="$CACHE_DIR" \
     RCLONE_CONFIG="$BACKUP_RCLONE_CONFIG" \
     restic "$@"
@@ -112,67 +80,70 @@ dump_to() { # file command...
   fi
 }
 
-# Daily/weekly/monthly as in the backups plan; the vault also keeps every year.
-forget() { # vault|open job
+# Daily/weekly/monthly as in the backups plan; Mercurius also keeps every year.
+forget() { # job
   local keep=(--keep-daily 7 --keep-weekly 4 --keep-monthly 12)
-  [[ "$1" == vault ]] && keep+=(--keep-yearly unlimited)
-  rs "$1" forget --tag "$2" --group-by host,tags "${keep[@]}"
+  [[ "$1" == mercurius ]] && keep+=(--keep-yearly unlimited)
+  rs forget --tag "$1" --group-by host,tags "${keep[@]}"
+}
+
+# A fresh staging folder for one job.
+stage() { # job
+  install -d -m 700 "$STAGE_DIR" || return 1
+  rm -rf "${STAGE_DIR:?}/$1"
+  install -d -m 700 "${STAGE_DIR}/$1"
 }
 
 # ── Jobs ─────────────────────────────────────────────────────────────────────
 
 job_mercurius() {
-  if ! vault_unlocked; then
-    log "mercurius: vault is locked; skipping"
-    return "$RC_SKIP"
-  fi
-  [[ -s "$BACKUP_VAULT_PASSWORD_FILE" ]] || { log "mercurius: no password file at ${BACKUP_VAULT_PASSWORD_FILE}"; return 1; }
-  # An empty wiki folder on an unlocked vault means the data is gone; a
-  # snapshot of it would only push good snapshots out of retention.
-  [[ -n "$(ls -A "${MERCURIUS_MOUNT}/silverbullet" 2> /dev/null)" ]] \
-    || { log "mercurius: ${MERCURIUS_MOUNT}/silverbullet is missing or empty"; return 1; }
-
-  install -d -m 700 "$VAULT_BACKUP_DIR" "$VAULT_STAGE_DIR" || return 1
+  local rc=0 dir="${STAGE_DIR}/mercurius"
+  # An empty wiki folder means the data is gone (or /mammoth is not mounted);
+  # a snapshot of it would only push good snapshots out of retention.
+  [[ -n "$(ls -A "${MERCURIUS_DIR}/silverbullet" 2> /dev/null)" ]] \
+    || { log "mercurius: ${MERCURIUS_DIR}/silverbullet is missing or empty"; return 1; }
+  stage mercurius || return 1
 
   # Exporter output is portable across Paperless versions; -d keeps the export
   # directory an exact copy of the archive, so it is only ever this job's.
   log "mercurius: exporting documents"
-  docker exec paperless document_exporter /usr/src/paperless/export -c -d --no-progress-bar || return 1
+  docker exec paperless document_exporter /usr/src/paperless/export -c -d --no-progress-bar \
+    && docker inspect --format '{{.Config.Image}}' paperless > "${dir}/paperless-image.txt" \
+    && log "mercurius: dumping Postgres" \
+    && dump_to "${dir}/paperless.dump" \
+      docker exec mercurius-db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' \
+    || rc=1
 
-  # The importer wants the Paperless version that exported; the snapshot says which.
-  docker inspect --format '{{.Config.Image}}' paperless > "${VAULT_STAGE_DIR}/paperless-image.txt" || return 1
-
-  log "mercurius: dumping Postgres"
-  dump_to "${VAULT_STAGE_DIR}/paperless.dump" \
-    docker exec mercurius-db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' || return 1
-
-  # The wiki folder is copied live, its .git (the page revisions) included.
-  log "mercurius: backing up"
-  rs vault backup --host "$BACKUP_HOST" --tag mercurius \
-    "${MERCURIUS_MOUNT}/export" "$VAULT_STAGE_DIR" "${MERCURIUS_MOUNT}/silverbullet" || return 1
-  forget vault mercurius
+  # The importer wants the Paperless version that exported; the snapshot says
+  # which. The wiki folder is copied live, its .git (the page revisions) included.
+  if [[ "$rc" -eq 0 ]]; then
+    log "mercurius: backing up"
+    rs backup --host "$BACKUP_HOST" --tag mercurius \
+      "${MERCURIUS_DIR}/paperless/export" "$dir" "${MERCURIUS_DIR}/silverbullet" || rc=1
+    [[ "$rc" -eq 0 ]] && { forget mercurius || rc=1; }
+  fi
+  rm -rf "${dir:?}"
+  return "$rc"
 }
 
 job_forgejo() {
-  local rc=0
-  install -d -m 700 "$OPEN_STAGE_DIR" || return 1
-  rm -rf "${OPEN_STAGE_DIR:?}/forgejo"
-  install -d -m 700 "${OPEN_STAGE_DIR}/forgejo" || return 1
+  local rc=0 dir="${STAGE_DIR}/forgejo"
+  stage forgejo || return 1
 
   log "forgejo: dumping"
-  dump_to "${OPEN_STAGE_DIR}/forgejo/forgejo-dump.tar" \
+  dump_to "${dir}/forgejo-dump.tar" \
     docker exec forgejo forgejo dump --file - --type tar \
-    && dump_to "${OPEN_STAGE_DIR}/forgejo/forgejo-db.dump" \
+    && dump_to "${dir}/forgejo-db.dump" \
       docker exec kennl-db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' \
-    && cp -p "${FORGEJO_CONFIG_DIR}/app.ini" "${OPEN_STAGE_DIR}/forgejo/app.ini" \
+    && cp -p "${FORGEJO_CONFIG_DIR}/app.ini" "${dir}/app.ini" \
     || rc=1
 
   if [[ "$rc" -eq 0 ]]; then
     log "forgejo: backing up"
-    rs open backup --host "$BACKUP_HOST" --tag forgejo "${OPEN_STAGE_DIR}/forgejo" || rc=1
-    [[ "$rc" -eq 0 ]] && { forget open forgejo || rc=1; }
+    rs backup --host "$BACKUP_HOST" --tag forgejo "$dir" || rc=1
+    [[ "$rc" -eq 0 ]] && { forget forgejo || rc=1; }
   fi
-  rm -rf "${OPEN_STAGE_DIR:?}/forgejo"
+  rm -rf "${dir:?}"
   return "$rc"
 }
 
@@ -181,21 +152,19 @@ job_forgejo() {
 mark_success() { date -Is > "${BACKUP_STATE_DIR}/last-success.$1"; }
 
 run_backup() {
-  local jobs=("$@") job rc failed=()
+  local jobs=("$@") job failed=()
   [[ ${#jobs[@]} -gt 0 ]] || read -r -a jobs <<< "$BACKUP_JOBS"
 
   for job in "${jobs[@]}"; do
-    job_repo "$job" > /dev/null || die "unknown job: ${job}"
+    is_job "$job" || die "unknown job: ${job}"
   done
 
   for job in "${jobs[@]}"; do
-    "job_${job}"
-    rc=$?
-    case "$rc" in
-      0) mark_success "$job"; log "${job}: done"; push "$job" up ;;
-      "$RC_SKIP") ;;
-      *) log "${job}: FAILED"; failed+=("$job"); push "$job" down ;;
-    esac
+    if "job_${job}"; then
+      mark_success "$job"; log "${job}: done"; push "$job" up
+    else
+      log "${job}: FAILED"; failed+=("$job"); push "$job" down
+    fi
   done
 
   if [[ ${#failed[@]} -gt 0 ]]; then
@@ -205,67 +174,45 @@ run_backup() {
 }
 
 run_check() {
-  local job repo rc failed=() stale=() repos=() last age_limit
-  local seen=" "
+  local job rc=0 failed=0 stale=() last
 
   for job in $BACKUP_JOBS; do
-    repo="$(job_repo "$job")" || die "unknown job: ${job}"
-    [[ "$seen" == *" $repo "* ]] || { seen+="${repo} "; repos+=("$repo"); }
+    is_job "$job" || die "unknown job: ${job}"
   done
 
-  for repo in "${repos[@]}"; do
-    if [[ "$repo" == vault ]] && ! vault_unlocked; then
-      log "vault: locked; skipping check"
-      continue
-    fi
-    log "${repo}: pruning and checking"
-    rs "$repo" prune && rs "$repo" check --read-data-subset "$BACKUP_CHECK_SUBSET" \
-      || { log "${repo}: FAILED"; failed+=("$repo"); }
-  done
+  log "pruning and checking"
+  rs prune && rs check --read-data-subset "$BACKUP_CHECK_SUBSET" || { log "repository: FAILED"; failed=1; }
 
-  # A job that has skipped or failed for days leaves no recent snapshot, and
-  # skipping is silent by design. Say so here.
-  age_limit="$BACKUP_MAX_AGE_DAYS"
+  # A job that has failed for days leaves no recent snapshot. Say so here.
   for job in $BACKUP_JOBS; do
     last="${BACKUP_STATE_DIR}/last-success.${job}"
-    if [[ ! -f "$last" ]] || [[ -n "$(find "$last" -mtime "+${age_limit}" 2> /dev/null)" ]]; then
-      log "${job}: no successful backup in ${age_limit} days"
+    if [[ ! -f "$last" ]] || [[ -n "$(find "$last" -mtime "+${BACKUP_MAX_AGE_DAYS}" 2> /dev/null)" ]]; then
+      log "${job}: no successful backup in ${BACKUP_MAX_AGE_DAYS} days"
       stale+=("$job")
     fi
   done
 
-  rc=0
-  if [[ ${#failed[@]} -gt 0 ]]; then
-    notify "Repository check failed: ${failed[*]}. See: journalctl -u loft-backup-check"
+  if [[ "$failed" -eq 1 ]]; then
+    notify "Repository check failed. See: journalctl -u loft-backup-check"
     rc=1
   fi
   if [[ ${#stale[@]} -gt 0 ]]; then
-    notify "No recent backup for: ${stale[*]} (vault locked since a reboot?)"
+    notify "No recent backup for: ${stale[*]}"
     rc=1
   fi
   # Stale jobs report through their own monitors lapsing; "check" reports the
-  # repositories themselves.
-  if [[ ${#failed[@]} -gt 0 ]]; then push check down; else push check up; fi
+  # repository itself.
+  if [[ "$failed" -eq 1 ]]; then push check down; else push check up; fi
   return "$rc"
 }
 
 run_init() {
-  local job repo seen=" "
-  for job in $BACKUP_JOBS; do
-    repo="$(job_repo "$job")" || die "unknown job: ${job}"
-    [[ "$seen" == *" $repo "* ]] && continue
-    seen+="${repo} "
-    if [[ "$repo" == vault ]]; then
-      vault_unlocked || die "unlock the vault first (the vault repository's password file is inside it)"
-      install -d -m 700 "$VAULT_BACKUP_DIR" || die "cannot create ${VAULT_BACKUP_DIR}"
-    fi
-    [[ -s "$(password_file "$repo")" ]] || die "no password file at $(password_file "$repo")"
-    if rs "$repo" cat config > /dev/null 2>&1; then
-      log "${repo}: repository already exists"
-    else
-      rs "$repo" init || die "${repo}: could not initialise rclone:${BACKUP_REMOTE}/${repo}"
-    fi
-  done
+  [[ -s "$BACKUP_PASSWORD_FILE" ]] || die "no password file at ${BACKUP_PASSWORD_FILE}"
+  if rs cat config > /dev/null 2>&1; then
+    log "repository already exists"
+  else
+    rs init || die "could not initialise rclone:${BACKUP_REMOTE}/open"
+  fi
 }
 
 # ── Main ─────────────────────────────────────────────────────────────────────

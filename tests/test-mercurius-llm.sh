@@ -47,7 +47,7 @@ assert_absent "$gpt" "mercurius-proxy" "nor Caddy's network"
 ports="$(grep -E '^\s+- "[0-9.]+:[0-9]+:[0-9]+"' <<< "$gpt")"
 assert_contains "$ports" '"127.0.0.1:' "its web page listens on loopback only"
 assert_eq "$(grep -cE '^\s+- "[0-9]+:' <<< "$gpt")" 0 "and publishes nothing on the LAN"
-assert_eq "$(grep -c 'source: /mercurius/gpt/' <<< "$gpt")" 3 "its state is on the vault"
+assert_eq "$(grep -c 'source: /mammoth/mercurius/gpt/' <<< "$gpt")" 3 "its state is on /mammoth"
 assert_eq "$(grep -c 'create_host_path: false' <<< "$gpt")" 3 "and no bind creates its source"
 assert_contains "$paperless" "- mercurius-llm" "Paperless joins the same filtered bridge"
 assert_contains "$paperless" "- mercurius-proxy" "and keeps Caddy's internal network"
@@ -90,6 +90,5 @@ assert_contains "$setup" "com.docker.network.bridge.name=mercurius-llm mercurius
 assert_contains "$(cat "$BOOT")" "mercurius-egress.nft" "the bootstrap installs the rules"
 assert_contains "$(cat "$BOOT")" "loft-mercurius-egress.service" "and the unit"
 assert_contains "$(cat "$BOOT")" "nft --check --file /etc/loft/mercurius-egress.nft" "and checks them before enabling"
-assert_contains "$(cat "${ROOT}/control-plane/mercurius-vault.sh")" "gpt/prompts" "the vault script creates paperless-gpt's directories"
 
 finish

@@ -1,6 +1,6 @@
 # Roadmap
 
-[Mercurius](mercurius.md) holds the wiki and the document archive together on the encrypted volume: SilverBullet is the index, Paperless keeps the documents. Digitising starts with plain OCR, and the AI can re-read everything later because originals are kept. Each phase ends at a usable state with a tested backup. Backups are shelved since 2026-10-26 ([backups](backups.md)), so the backup lines below stay open and their "done when" restores are deferred.
+[Mercurius](mercurius.md) holds the wiki and the document archive together: SilverBullet is the index, Paperless keeps the documents. Digitising starts with plain OCR, and the AI can re-read everything later because originals are kept. Each phase ends at a usable state with a tested backup. Backups are shelved since 2026-10-26 ([backups](backups.md)), so the backup lines below stay open and their "done when" restores are deferred.
 
 **Current priority** (ahead of the order below): local LLMs and OCR in Paperless and the Mercurius merge (both done), then [chat and n8n access](mercurius.md#chat-and-n8n-access) to the wiki and documents. Email intake and web clippings wait: chat with wiki write tools covers them for now.
 
@@ -33,19 +33,17 @@ Decisions D0, D1, D9, D10, D11 ([decisions](decisions.md)).
 - [x] Deploy; accounts and the `home` space ([setup](../services/mercurius.md#setup)).
 - [ ] restic job for the wiki: built and shelved ([backups](backups.md)).
 - [x] Service page in `docs/services/`, README rows.
-- [x] Merge with Paperless onto the encrypted volume: one group, `wiki.` and `paperless.` hostnames, git sync off, revisions kept. Live 2026-10-29 ([service page](../services/mercurius.md)).
+- [x] Merge with Paperless into one group: one group, `wiki.` and `paperless.` hostnames, git sync off, revisions kept. Live 2026-10-29 ([service page](../services/mercurius.md)).
 - [ ] Paperless preview widget in the wiki ([plan](mercurius.md#preview-widget)).
 
-**Done when** both of you edit from phone and laptop, on and off the LAN; the wiki runs from the vault with its revisions; a vault snapshot restores from Drive.
+**Done when** both of you edit from phone and laptop, on and off the LAN; the wiki runs with its revisions; a Mercurius snapshot restores from Drive.
 
 ## Phase 2 — Documents
 
 [Documents](documents.md) · decisions D4, D5, D6.
 
-- [x] Encrypted volume and its unlock procedure ([runbook](../services/mercurius.md)).
 - [x] Compose group: Paperless-ngx, Postgres, Valkey, Tika, Gotenberg on internal networks only; Caddy joins `mercurius-proxy`.
-- [x] Deploy: create the volume, start Paperless (as Plutus), accounts with two-factor, egress probe.
-- [ ] LUKS header on the USB stick (done 2026-11-04); vault key sheet filed in the safe. **Urgent** ([maintenance](../../plans/maintenance.md)).
+- [x] Deploy: start Paperless (as Plutus), accounts with two-factor, egress probe.
 - [ ] Phone and scanner upload path; consume folder.
 - [ ] Retarget the OneDrive puller to vault staging; triage.
 - [ ] Exporter + Postgres dump into the vault restic repository: built and shelved; restore test deferred.

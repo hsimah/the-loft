@@ -1,10 +1,10 @@
 # Mercurius — household wiki (SilverBullet) and documents (Paperless-ngx).
 #
 # Paperless is adapted from upstream's v3.3.4 docker-compose.postgres-tika.yml
-# to fleet conventions. Everything lives on the LUKS volume mounted at
-# /mercurius, and no bind creates its source: while the vault is locked Docker
-# refuses to start the group rather than initialise an empty archive or wiki on
-# the unencrypted disk. Unlock with control-plane/mercurius-vault.sh.
+# to fleet conventions. Documents and the wiki live under /mammoth/mercurius,
+# Postgres under /opt/mercurius. No bind creates its source: setup.sh creates
+# the directories (host.conf), so if /mammoth or /opt is not mounted Docker
+# refuses to start the group rather than initialise an empty archive or wiki.
 #
 # No route out except one. The internal default network joins everything; the
 # internal mercurius-proxy network (created by setup.sh) is shared with Caddy
@@ -44,7 +44,7 @@ services:
       # Server config, accounts and spaces; each space's revisions are a local
       # git repository inside it, with no remote.
       - type: bind
-        source: /mercurius/silverbullet
+        source: /mammoth/mercurius/silverbullet
         target: /data
         bind:
           create_host_path: false
@@ -72,9 +72,9 @@ services:
       # consume/a/b/x.pdf is consumed with the tags a and b.
       PAPERLESS_CONSUMER_RECURSIVE: "true"
       PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS: "true"
-      # No route to IMAP; vault mail arrives through the fetcher in docs/automation/intake.md.
+      # No route to IMAP; mail arrives through the fetcher in docs/automation/intake.md.
       PAPERLESS_EMAIL_TASK_CRON: disable
-      # littledog:pack-member, which owns the app directories on the vault.
+      # littledog:pack-member, which owns the app directories (host.conf).
       USERMAP_UID: 1003
       USERMAP_GID: 1003
       PAPERLESS_DBENGINE: postgresql
@@ -101,22 +101,22 @@ services:
       PAPERLESS_AI_LLM_REQUEST_TIMEOUT: 300
     volumes:
       - type: bind
-        source: /mercurius/data
+        source: /mammoth/mercurius/paperless/data
         target: /usr/src/paperless/data
         bind:
           create_host_path: false
       - type: bind
-        source: /mercurius/media
+        source: /mammoth/mercurius/paperless/media
         target: /usr/src/paperless/media
         bind:
           create_host_path: false
       - type: bind
-        source: /mercurius/export
+        source: /mammoth/mercurius/paperless/export
         target: /usr/src/paperless/export
         bind:
           create_host_path: false
       - type: bind
-        source: /mercurius/consume
+        source: /mammoth/mercurius/paperless/consume
         target: /usr/src/paperless/consume
         bind:
           create_host_path: false
@@ -156,7 +156,7 @@ services:
         max-size: "10m"
         max-file: "3"
     environment:
-      # littledog:pack-member, which owns these directories on the vault.
+      # littledog:pack-member, which owns these directories (host.conf).
       PUID: 1003
       PGID: 1003
       PAPERLESS_BASE_URL: http://paperless:8000
@@ -180,17 +180,17 @@ services:
       - "helarctos:192.168.86.21"
     volumes:
       - type: bind
-        source: /mercurius/gpt/config
+        source: /mammoth/mercurius/gpt/config
         target: /app/config
         bind:
           create_host_path: false
       - type: bind
-        source: /mercurius/gpt/db
+        source: /mammoth/mercurius/gpt/db
         target: /app/db
         bind:
           create_host_path: false
       - type: bind
-        source: /mercurius/gpt/prompts
+        source: /mammoth/mercurius/gpt/prompts
         target: /app/prompts
         bind:
           create_host_path: false
@@ -215,12 +215,12 @@ services:
     environment:
       POSTGRES_DB: paperless
       POSTGRES_USER: paperless
-      # Read only when initialising an empty /mercurius/db.
+      # Read only when initialising an empty /opt/mercurius/db.
       POSTGRES_PASSWORD: ${DB_PASSWORD?}
     volumes:
       # Postgres 18 keeps its cluster in a versioned subdirectory of this path.
       - type: bind
-        source: /mercurius/db
+        source: /opt/mercurius/db
         target: /var/lib/postgresql
         bind:
           create_host_path: false
@@ -239,12 +239,9 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+    # Celery's broker; nothing here needs to outlive the host's Docker data.
     volumes:
-      - type: bind
-        source: /mercurius/redis
-        target: /data
-        bind:
-          create_host_path: false
+      - redis:/data
 
   gotenberg:
     image: gotenberg/gotenberg:8.37.0
@@ -271,6 +268,9 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+volumes:
+  redis:
 
 networks:
   default:

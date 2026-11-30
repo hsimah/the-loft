@@ -21,7 +21,7 @@ Pieces used by more than one use case. Build each once, in the first phase that 
 | Zone | Contents | Rules |
 |---|---|---|
 | Open household | Janus, Ceres, Open WebUI, n8n, ntfy | LAN and Tailscale. May reach llama-swap and the internet as each app needs. Open WebUI and n8n read and write Mercurius through Caddy with tokens; no chat or workflow combines those tools with web tools ([rule](mercurius.md#keeping-web-and-household-data-apart)) |
-| Vault | [Mercurius](mercurius.md): Paperless, SilverBullet, helpers and `mercurius-fetch` | Own networks and encrypted volume. Egress only to llama-swap (fetcher: Gmail IMAP). Writes outward only through the calendar exporter |
+| Vault | [Mercurius](mercurius.md): Paperless, SilverBullet, helpers and `mercurius-fetch` | Own networks. Egress only to llama-swap (fetcher: Gmail IMAP). Writes outward only through the calendar exporter |
 | Compute | helarctos | Stateless for household work; no inbound path to space-needle data |
 
 Every other space-needle bridge app shares `loft-proxy`; Mercurius does not, and Caddy reaches it on the internal `mercurius-proxy` network ([#104](https://github.com/hsimah/the-loft/issues/104)).

@@ -1,6 +1,6 @@
 # Mercurius: household wiki and documents
 
-One Compose group on the encrypted volume holds the wiki and the document archive: [Paperless-ngx](https://docs.paperless-ngx.com) stores every document, and [SilverBullet](https://docs.silverbullet.md) is the index where notes about them live. Open WebUI and n8n read and write both. Live since 2026-10-29; the setup is on the [service page](../services/mercurius.md). This page holds the work still to come. Document work (OCR, re-checks, intake) is on [documents](documents.md); see the [roadmap](roadmap.md).
+One Compose group holds the wiki and the document archive: [Paperless-ngx](https://docs.paperless-ngx.com) stores every document, and [SilverBullet](https://docs.silverbullet.md) is the index where notes about them live. Open WebUI and n8n read and write both. Live since 2026-10-29; the setup is on the [service page](../services/mercurius.md). This page holds the work still to come. Document work (OCR, re-checks, intake) is on [documents](documents.md); see the [roadmap](roadmap.md).
 
 ## Preview widget
 
@@ -8,7 +8,7 @@ A Space Lua widget that renders a Paperless link as a card (title, correspondent
 
 ## Chat and n8n access
 
-Open WebUI and n8n stay in [Sputnik](../services/sputnik.md) and reach `wiki.` and `paperless.` through Caddy with API tokens. Accepted: answers, chats and n8n execution data that quote documents are stored unencrypted under `/opt/sputnik` on space-needle.
+Open WebUI and n8n stay in [Sputnik](../services/sputnik.md) and reach `wiki.` and `paperless.` through Caddy with API tokens. Accepted: answers, chats and n8n execution data that quote documents are stored under `/opt/sputnik` on space-needle.
 
 - **Tools as n8n workflows**, exposed through n8n's MCP Server Trigger; Open WebUI connects as an MCP client. One tool set serves both apps and the workflows are exported to `services/sputnik/workflows/` ([workflows](workflows.md)). n8n 2.49.8's MCP Server Trigger serves Streamable HTTP with bearer auth; Open WebUI 0.12.5's MCP client speaks Streamable HTTP only. Current setup: [Household tools](../services/sputnik.md#household-tools).
 - **Wiki tools**: list, read, read conventions, create and append, as SilverBullet account `sputnik` through its HTTP API ([mercurius-wiki](../../services/sputnik/workflows/mercurius-wiki.md)), live 2026-11-01. The model reads `meta/conventions.md` before every write; filing and style rules live there, not in the prompt. Writes go straight to the page and the tool returns what it added; there is no delete, and revisions are the undo. Writes that contain Space Lua or inline expressions are refused. SilverBullet has no server-side search, so the model works from the page list.
@@ -39,6 +39,6 @@ Planned. Page rewrites with approval are covered by `wiki_edit` (above). Larger 
 ## Later
 
 - Email to the wiki and web clippings are deprioritised: chat with wiki write tools covers them for now ([intake](intake.md)).
-- A public, LAN-only space for guests (bin schedule, dog medication): a separate SilverBullet instance off the vault, so guests never share a server with the private wiki and it stays up while the vault is locked. Needs a name and a check of 2.12's read-only options.
+- A public, LAN-only space for guests (bin schedule, dog medication): a separate SilverBullet instance, so guests never share a server with the private wiki. Needs a name and a check of 2.12's read-only options.
 - Off-LAN access through Tailscale (D9).
 - Obsidian is dropped with the Forgejo sync.

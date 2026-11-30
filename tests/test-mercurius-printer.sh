@@ -70,6 +70,8 @@ run_backend() { # status title
 }
 
 run_backend 200 "Electric bill"; assert_eq "$?" 0 "2xx: job done"
+MOCK_DIR="$WORK" MOCK_STATUS=200 PATH="$WORK/bin:$PATH" bash "$WORK/backend" 42 alice "Logged" 1 "" "$WORK/job.pdf" 2> "$WORK/stderr"
+assert_contains "$(cat "$WORK/stderr")" "NOTICE: Uploaded 'Logged'" "success is logged at a level CUPS shows"
 run_backend 503 "x"; assert_eq "$?" 6 "5xx: retry"
 run_backend 429 "x"; assert_eq "$?" 6 "429: retry"
 run_backend 000 "x"; assert_eq "$?" 6 "unreachable: retry"

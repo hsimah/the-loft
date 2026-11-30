@@ -19,7 +19,8 @@ readonly CUPS_BACKEND_RETRY=6
 readonly BACKEND_CONFIGURATION_FILE="/etc/cups/paperless-backend.conf"
 readonly MAXIMUM_TITLE_LENGTH=128
 
-log_info() { echo "INFO: $*" >&2; }
+# CUPS logs a backend's INFO: lines at debug level, so successes use NOTICE:.
+log_notice() { echo "NOTICE: $*" >&2; }
 log_error() { echo "ERROR: $*" >&2; }
 
 announce_device_for_discovery() {
@@ -104,7 +105,7 @@ upload_document_to_paperless() {
     "${PAPERLESS_URL%/}/api/documents/post_document/")" || http_status="000"
 
   if [[ "${http_status}" == 2?? ]]; then
-    log_info "Uploaded '${document_title}' to Paperless (task $(tr -d '"' <"${response_body_file}"))"
+    log_notice "Uploaded '${document_title}' to Paperless (task $(tr -d '"' <"${response_body_file}"))"
   else
     log_error "Paperless upload failed with HTTP ${http_status}: $(head -c 500 "${response_body_file}" 2>/dev/null || true)"
   fi

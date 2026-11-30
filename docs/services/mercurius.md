@@ -90,7 +90,7 @@ Paperless's own AI is enabled in [Compose](../../services/mercurius/docker-compo
 
 - **Who can print:** CUPS listens on `192.168.86.28` and loopback and accepts jobs from `192.168.86.0/24` only. Tailnet clients (even through space-needle's advertised route), Docker containers and `Loft DMZ` guests are refused. No login: anyone on the main Wi-Fi can file a document. Web interface off; administer with `sudo docker exec mercurius-printer lpadmin …`.
 - **Discovery:** host networking, because mDNS does not cross a Docker bridge. avahi and D-Bus run inside the container; the host's system bus is never mounted. avahi advertises on the interface holding `192.168.86.28` only, IPv4 only, since CUPS does not listen on the host's IPv6 addresses. It shares 5353/udp with Home Assistant, Music Assistant and Glances; avahi's warning about another mDNS stack is expected.
-- **Into Paperless:** through Caddy at `https://paperless.loft.hsimah.com`, like any LAN client, resolved through Mushr (`dns: 192.168.86.28`, since `daemon.json` gives containers public DNS), with the token of a dedicated user. Uploads are owned by that user; both household accounts are superusers and see them. Printed PDFs keep their text, so they need no second-pass OCR.
+- **Into Paperless:** through Caddy at `https://paperless.loft.hsimah.com`, like any LAN client, resolved through Mushr (`dns: 192.168.86.28`, since `daemon.json` gives containers public DNS), with the token of a dedicated user. Every upload is tagged `printer-inbox` (`PRINTER_PAPERLESS_TAG_IDS`). Uploads are owned by that user; both household accounts are superusers and see them. Printed PDFs keep their text, so they need no second-pass OCR.
 - **Spool:** `/mammoth/mercurius/printer`, so jobs waiting for Paperless survive a recreate. The queue is created in the image, because cupsd loads spooled jobs before the entrypoint runs, and the entrypoint resumes jobs held for retry, whose release time CUPS keeps only in an unpersisted cache. Uploaded files are deleted. cupsd resets the directory to `root:lp 0710` when it starts and `loft-ctl setup` sets it back to `littledog:pack-member 775`; both work.
 - **Plain text:** `lp file.txt` is converted with a font that has no text mapping, so its extracted text is scrambled. Apps send PDF and are unaffected.
 
@@ -103,9 +103,9 @@ Paperless's own AI is enabled in [Compose](../../services/mercurius/docker-compo
 
 Set up:
 
-1. In Paperless, create a user `printer`, not a superuser, with the Documents → Add permission, and create its token (admin → Auth Tokens). Optionally create a `printed` tag.
-2. In Mercurius's `.env`, set `PRINTER_PAPERLESS_TOKEN` (and `PRINTER_PAPERLESS_TAG_IDS` to the tag's ID), and add `printer` to `COMPOSE_PROFILES`. Run `loft-ctl setup` to create the spool directory, then `loft-ctl start mercurius`, which builds the image.
-3. `sudo docker exec mercurius-printer lp -d Paperless -t "Printer test" /usr/share/cups/data/testprint`; a document titled "Printer test" appears in Paperless. If the upload returns 403, the user needs more than Add (unverified on 3.3.4).
+1. In Paperless, create a user `printer`, not a superuser, with the Documents → Add permission, and create its token (admin → Auth Tokens). Create the tag `printer-inbox` with "Inbox tag" off, since Paperless adds inbox tags to every new document. Add is enough for uploads on 3.3.4.
+2. In Mercurius's `.env`, set `PRINTER_PAPERLESS_TOKEN` and `PRINTER_PAPERLESS_TAG_IDS` (the tag's ID, from `/api/tags/?name__iexact=printer-inbox`), and add `printer` to `COMPOSE_PROFILES`. Run `loft-ctl setup` to create the spool directory, then `loft-ctl start mercurius`, which builds the image.
+3. `sudo docker exec mercurius-printer lp -d Paperless -t "Printer test" /usr/share/cups/data/testprint`; a document titled "Printer test" appears in Paperless, tagged `printer-inbox`.
 4. Print from an iPhone and from an Android phone or laptop. Check that a queued job survives a recreate: stop `paperless`, print, `loft-ctl rebuild mercurius`, and the document arrives once Paperless is back.
 
 The health check (`printer:local`) shows that cupsd answers, not that the queue is running. `sudo docker exec mercurius-printer lpstat -p -o` shows both.

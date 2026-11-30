@@ -14,6 +14,7 @@ assert_contains "$printer_service" "profiles: [printer]" "printer is opt-in by p
 assert_contains "$printer_service" "container_name: mercurius-printer" "container takes the bundle prefix"
 assert_contains "$printer_service" "network_mode: host" "host networking for mDNS"
 assert_absent "$printer_service" "ports:" "no published ports"
+assert_contains "$printer_service" "pull_policy: build" "local image is built, never pulled"
 assert_contains "$printer_service" "PAPERLESS_URL: https://paperless.\${LOFT_DOMAIN?}" "reaches Paperless through Caddy"
 assert_contains "$printer_service" "PRINTER_LAN_SUBNET: 192.168.86.0/24" "prints from the main LAN only"
 assert_contains "$printer_service" "- ALL" "drops every capability it does not add back"

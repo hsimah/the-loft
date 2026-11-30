@@ -128,7 +128,7 @@ None running. One job (Paperless's `document_exporter` output, a Postgres dump a
 
 - **Paperless and Postgres** migrate one way. Run `document_exporter` and `pg_dump` first and read [upgrades](../operations/upgrades.md). The Postgres major (18) moves only with a dump and restore.
 - **SilverBullet:** pin the `-slim` version tag. After an upgrade, reload the browser twice so the service worker picks up the new client.
-- **Printer:** the Debian base is pinned in its [Dockerfile](../../services/mercurius/printer/Dockerfile), which `image-updates.sh` tracks. `loft-ctl rebuild mercurius` rebuilds the image; `loft-ctl start` alone does not rebuild an existing one.
+- **Printer:** the Debian base is pinned in its [Dockerfile](../../services/mercurius/printer/Dockerfile), which `image-updates.sh` tracks. `pull_policy: build` makes every `up` (`loft-ctl start`, `setup`, `rebuild`) build it, from cache when nothing changed; it is never pulled.
 
 ## Troubleshooting
 

@@ -212,6 +212,9 @@ services:
     profiles: [printer]
     build: ./printer
     image: mercurius-printer:local
+    # Never pulled: up builds it (from cache when nothing changed). Without
+    # this, up tries to pull the missing local tag and fails.
+    pull_policy: build
     container_name: mercurius-printer
     restart: unless-stopped
     init: true

@@ -44,7 +44,7 @@ Decisions D0, D1, D9, D10, D11 ([decisions](decisions.md)).
 
 - [x] Compose group: Paperless-ngx, Postgres, Valkey, Tika, Gotenberg on internal networks only; Caddy joins `mercurius-proxy`.
 - [x] Deploy: start Paperless (as Plutus), accounts with two-factor, egress probe.
-- [ ] Phone and scanner upload path; consume folder.
+- [ ] Phone upload path: web UI or app; the Paperless printer queue ([#166](https://kennl.loft.hsimah.com/hsimah/the-loft/issues/166)).
 - [ ] Retarget the OneDrive puller to vault staging; triage.
 - [ ] Exporter + Postgres dump into the vault restic repository: built and shelved; restore test deferred.
 

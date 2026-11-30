@@ -30,7 +30,7 @@ Paperless 3.3's AI does not fill custom fields and takes no custom prompts. Due 
 
 Every document goes to Paperless, not into wiki attachments: the wiki holds notes and links, and SilverBullet does not index text inside images or PDFs.
 
-1. **Phone or scanner**: upload through the web UI or a Paperless mobile app (over Tailscale off-LAN), or a scanner writing to the consume folder. Which scanner, if any, is open.
+1. **Phone**: no scanner; photograph paper and upload through the web UI or a Paperless mobile app (over Tailscale off-LAN), or print to the planned Paperless printer queue ([#166](https://kennl.loft.hsimah.com/hsimah/the-loft/issues/166)).
 2. **OneDrive remainder**: retarget [onedrive-pull.sh](../../control-plane/onedrive-pull.sh) at a vault staging directory, then triage: documents to Paperless, everything else to general files. OneDrive is paid until May 2027.
 3. **Email**: forward to the vault address ([intake](intake.md)).
 
@@ -72,4 +72,3 @@ Built but shelved (2026-10-26): `document_exporter` output plus a Postgres dump,
 
 - D7: re-check interval: 3, 6 or 9 months?
 - D8: who reviews flagged documents, and how are you notified?
-- Is there a scanner with a document feeder, or is the phone the scanner?

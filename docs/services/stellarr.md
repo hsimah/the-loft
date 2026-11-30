@@ -6,7 +6,15 @@ Only **Transmission and slskd** use `network_mode: service:vpn`. Everything else
 
 ## Configuration and storage
 
-[.env.example](../../services/stellarr/.env.example): NordLynx key, `PUID`/`PGID`, timezone, Soulseek credentials. Config lives in `/opt/<product>`. Downloads mount as `/downloads`; libraries mount separately as `/movies`, `/tv`, `/music`, `/audiobooks`. slskd completes into `/mammoth/downloads/complete/lidarr`.
+[.env.example](../../services/stellarr/.env.example): NordLynx key, `PUID`/`PGID`, timezone, Soulseek credentials. Config lives in `/opt/<product>`. Downloads mount as `/downloads`; libraries mount separately as `/movies`, `/tv`, `/music`, `/audiobooks`.
+
+`/mammoth/downloads` layout: `complete/<importing app>` and `incomplete/<download client>`. Transmission's incomplete dir is global, so per-app separation happens only on completion.
+
+| Client | Complete | Incomplete | Set in |
+| --- | --- | --- | --- |
+| Transmission | `/downloads/complete`, plus the *arr category (`radarr`, `sonarr`, `lidarr`) | `/downloads/incomplete/transmission` | `/opt/transmission/settings.json` (container stopped) |
+| slskd | `/downloads/complete/lidarr` | `/downloads/incomplete/slskd` | Compose env; keep `directories` out of `slskd.yml`, which would override it |
+| LazyLibrarian (via Transmission) | `/downloads/complete/audiobooks` | Transmission's | LazyLibrarian config |
 
 **Imports are copies, not hardlinks**: separate container mounts break hardlinks even on one XFS volume ([Servarr guide](https://github.com/Servarr/Wiki/blob/master/docker-guide.md)). Torrent retention is manual.
 
@@ -29,8 +37,8 @@ Gluetun's firewall blocks all non-VPN egress; `FIREWALL_OUTBOUND_SUBNETS` lets r
 | Setting | Value |
 | --- | --- |
 | Transmission host / port | `host.docker.internal` / `9091` |
-| Transmission download directory | `/downloads/transmission/audiobooks` |
-| Watched download directory | `/downloads/transmission/audiobooks` |
+| Transmission download directory | `/downloads/complete/audiobooks` |
+| Watched download directory | `/downloads/complete/audiobooks` |
 | AudioBook Library Folder | `/audiobooks` |
 | Audiobook folder pattern | `$Author/$Title` |
 | Keep Original Files / Keep seeding | Enabled |

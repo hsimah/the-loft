@@ -16,6 +16,7 @@ assert_contains "$printer_service" "network_mode: host" "host networking for mDN
 assert_absent "$printer_service" "ports:" "no published ports"
 assert_contains "$printer_service" "pull_policy: build" "local image is built, never pulled"
 assert_contains "$printer_service" "PAPERLESS_URL: https://paperless.\${LOFT_DOMAIN?}" "reaches Paperless through Caddy"
+assert_contains "$printer_service" "- 192.168.86.28" "resolves the loft name through Mushr, not daemon.json's public DNS"
 assert_contains "$printer_service" "PRINTER_LAN_SUBNET: 192.168.86.0/24" "prints from the main LAN only"
 assert_contains "$printer_service" "- ALL" "drops every capability it does not add back"
 

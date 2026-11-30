@@ -20,8 +20,10 @@ set -g set-titles on
 set -g set-titles-string "#H: #S:#W"
 
 # ── Splits inherit the current directory ──────────────────────────────────────
-bind '"' split-window -c "#{pane_current_path}"
-bind % split-window -h -c "#{pane_current_path}"
+unbind '"'
+unbind %
+bind | split-window -h -c "#{pane_current_path}"
+bind - split-window -v -c "#{pane_current_path}"
 bind c new-window -c "#{pane_current_path}"
 
 # ── Status line ────────────────────────────────────────────────────────────────

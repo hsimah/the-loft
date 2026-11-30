@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+#
+# CUPS backend that uploads each print job to Paperless-ngx via its REST API.
+# Installed as /usr/lib/cups/backend/paperless; queues use the device URI "paperless:/".
+#
+# CUPS invokes backends as:
+#   paperless                                              -> device discovery
+#   paperless job-id user title copies options [file]      -> print a job
+# The job arrives as PDF because the queue's PPD declares application/pdf as its final format.
+
+set -o errexit -o nounset -o pipefail
+
+readonly CUPS_BACKEND_OK=0
+readonly CUPS_BACKEND_FAILED=1
+readonly CUPS_BACKEND_STOP=4
+readonly CUPS_BACKEND_CANCEL=5
+readonly CUPS_BACKEND_RETRY=6
+
+readonly BACKEND_CONFIGURATION_FILE="/etc/cups/paperless-backend.conf"
+readonly MAXIMUM_TITLE_LENGTH=128
+
+log_info() { echo "INFO: $*" >&2; }
+log_error() { echo "ERROR: $*" >&2; }
+
+announce_device_for_discovery() {
+  echo 'direct paperless:/ "Paperless-ngx" "Upload to Paperless-ngx"'
+}
+
+load_backend_configuration() {
+  if [[ ! -r "${BACKEND_CONFIGURATION_FILE}" ]]; then
+    log_error "Cannot read ${BACKEND_CONFIGURATION_FILE}"
+    exit "${CUPS_BACKEND_STOP}"
+  fi
+  # shellcheck source=/dev/null
+  source "${BACKEND_CONFIGURATION_FILE}"
+
+  : "${PAPERLESS_URL:?PAPERLESS_URL missing from ${BACKEND_CONFIGURATION_FILE}}"
+  : "${PAPERLESS_API_TOKEN:?PAPERLESS_API_TOKEN missing from ${BACKEND_CONFIGURATION_FILE}}"
+  PAPERLESS_TAG_IDS="${PAPERLESS_TAG_IDS:-}"
+}
+
+# Job titles come from the printing client (browser page titles, "Microsoft Word - foo.docx", ...).
+# Keep them readable for the Paperless title, but strip anything unsafe in a multipart filename.
+derive_document_title() {
+  local raw_job_title="$1"
+  local job_id="$2"
+  local trimmed_title
+  trimmed_title="$(printf '%s' "${raw_job_title}" | tr -d '\000-\037' | cut -c "1-${MAXIMUM_TITLE_LENGTH}")"
+  if [[ -z "${trimmed_title//[[:space:]]/}" ]]; then
+    trimmed_title="Printed document ${job_id}"
+  fi
+  printf '%s' "${trimmed_title}"
+}
+
+derive_safe_upload_filename() {
+  local document_title="$1"
+  local filename_stem
+  filename_stem="$(printf '%s' "${document_title}" | tr -c 'A-Za-z0-9._ -' '_' | sed -E 's/_+/_/g; s/^[ ._-]+//; s/[ ._-]+$//')"
+  printf '%s.pdf' "${filename_stem:-printed-document}"
+}
+
+map_http_status_to_backend_exit_code() {
+  local http_status="$1"
+  case "${http_status}" in
+    2??) echo "${CUPS_BACKEND_OK}" ;;
+    401 | 403) echo "${CUPS_BACKEND_STOP}" ;;      # bad token: stop the queue so it gets noticed
+    000 | 408 | 429 | 5??) echo "${CUPS_BACKEND_RETRY}" ;;  # Paperless unreachable or busy
+    4??) echo "${CUPS_BACKEND_CANCEL}" ;;          # Paperless rejected this document
+    *) echo "${CUPS_BACKEND_FAILED}" ;;
+  esac
+}
+
+upload_document_to_paperless() {
+  local pdf_file_path="$1"
+  local document_title="$2"
+  local upload_filename="$3"
+  local working_directory="$4"
+
+  local authorization_header_file="${working_directory}/authorization-header"
+  local response_body_file="${working_directory}/response-body"
+  (umask 077 && printf 'Authorization: Token %s\n' "${PAPERLESS_API_TOKEN}" >"${authorization_header_file}")
+
+  # --form-string keeps client-controlled titles from being read as "@file" or "<file" references.
+  local -a curl_form_arguments=(
+    --form "document=@${pdf_file_path};type=application/pdf;filename=${upload_filename}"
+    --form-string "title=${document_title}"
+  )
+  local tag_id
+  IFS=',' read -r -a configured_tag_ids <<<"${PAPERLESS_TAG_IDS}"
+  for tag_id in "${configured_tag_ids[@]}"; do
+    tag_id="${tag_id//[[:space:]]/}"
+    if [[ -n "${tag_id}" ]]; then
+      curl_form_arguments+=(--form-string "tags=${tag_id}")
+    fi
+  done
+
+  local http_status
+  http_status="$(curl --silent --show-error \
+    --max-time 120 \
+    --header "@${authorization_header_file}" \
+    --output "${response_body_file}" \
+    --write-out '%{http_code}' \
+    "${curl_form_arguments[@]}" \
+    "${PAPERLESS_URL%/}/api/documents/post_document/")" || http_status="000"
+
+  if [[ "${http_status}" == 2?? ]]; then
+    log_info "Uploaded '${document_title}' to Paperless (task $(tr -d '"' <"${response_body_file}"))"
+  else
+    log_error "Paperless upload failed with HTTP ${http_status}: $(head -c 500 "${response_body_file}" 2>/dev/null || true)"
+  fi
+  return "$(map_http_status_to_backend_exit_code "${http_status}")"
+}
+
+main() {
+  if [[ $# -eq 0 ]]; then
+    announce_device_for_discovery
+    exit "${CUPS_BACKEND_OK}"
+  fi
+  if [[ $# -lt 5 || $# -gt 6 ]]; then
+    log_error "Usage: paperless job-id user title copies options [file]"
+    exit "${CUPS_BACKEND_FAILED}"
+  fi
+
+  local job_id="$1"
+  local raw_job_title="$3"
+  local job_file_argument="${6:-}"
+
+  load_backend_configuration
+
+  local working_directory
+  working_directory="$(mktemp -d "${TMPDIR:-/tmp}/paperless-job-${job_id}.XXXXXX")"
+  trap 'rm -rf "${working_directory}"' EXIT
+
+  local pdf_file_path="${working_directory}/job.pdf"
+  if [[ -n "${job_file_argument}" ]]; then
+    cp "${job_file_argument}" "${pdf_file_path}"
+  else
+    cat >"${pdf_file_path}"
+  fi
+
+  if [[ ! -s "${pdf_file_path}" ]]; then
+    log_error "Job ${job_id} contained no data"
+    exit "${CUPS_BACKEND_CANCEL}"
+  fi
+
+  local document_title upload_filename
+  document_title="$(derive_document_title "${raw_job_title}" "${job_id}")"
+  upload_filename="$(derive_safe_upload_filename "${document_title}")"
+
+  local upload_exit_code=0
+  upload_document_to_paperless "${pdf_file_path}" "${document_title}" "${upload_filename}" "${working_directory}" \
+    || upload_exit_code=$?
+  exit "${upload_exit_code}"
+}
+
+main "$@"

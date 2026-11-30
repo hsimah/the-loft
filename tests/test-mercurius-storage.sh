@@ -11,8 +11,8 @@ compose="$(cat "${ROOT}/services/mercurius/docker-compose.yml")"
 dirs="$(sed -n '/^CONFIG_DIRS=(/,/^)/p; /^MEDIA_DIRS=(/,/^)/p' "${ROOT}/hosts/space-needle/host.conf")"
 
 sources="$(sed -n 's/^ *source: //p' <<< "$compose")"
-assert_eq "$(wc -l <<< "$sources")" 9 "nine binds"
-assert_eq "$(grep -c 'create_host_path: false' <<< "$compose")" 9 "no bind creates its source"
+assert_eq "$(wc -l <<< "$sources")" 10 "ten binds"
+assert_eq "$(grep -c 'create_host_path: false' <<< "$compose")" 10 "no bind creates its source"
 assert_absent "$(grep -E '^\s+- /' <<< "$compose")" "/" "no short-syntax binds"
 
 while IFS= read -r src; do

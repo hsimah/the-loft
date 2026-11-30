@@ -1,12 +1,13 @@
 # Mercurius — household wiki and documents
 
-[Compose](../../services/mercurius/docker-compose.yml) runs the household wiki and document archive on space-needle. [SilverBullet](https://docs.silverbullet.md) (`silverbullet`) holds plans, trips, places, projects, lists and notes about documents as plain markdown. [Paperless-ngx](https://docs.paperless-ngx.com) (`paperless`) stores financial, medical and personal records, with Postgres (`mercurius-db`), Valkey (`mercurius-redis`), and Gotenberg and Tika (`mercurius-gotenberg`, `mercurius-tika`) for email and office files. Named for the Roman god of commerce and communication, and the planet Mercury. Plan and later work: [automation plans](../automation/mercurius.md).
+[Compose](../../services/mercurius/docker-compose.yml) runs the household wiki and document archive on space-needle. [SilverBullet](https://docs.silverbullet.md) (`silverbullet`) holds plans, trips, places, projects, lists and notes about documents as plain markdown. [Paperless-ngx](https://docs.paperless-ngx.com) (`paperless`) stores financial, medical and personal records, with Postgres (`mercurius-db`), Valkey (`mercurius-redis`), and Gotenberg and Tika (`mercurius-gotenberg`, `mercurius-tika`) for email and office files. Named for the Roman god of commerce and communication, and the planet Mercury. A network [printer](#printer) (`mercurius-printer`) files whatever is printed to it in Paperless. Plan and later work: [automation plans](../automation/mercurius.md).
 
 | Path | Contents |
 |---|---|
 | `/mammoth/mercurius/paperless` | Paperless's `data`, `media` (originals and archived PDFs), `consume`, `export` |
 | `/mammoth/mercurius/gpt` | paperless-gpt's `config`, `db`, `prompts` |
 | `/mammoth/mercurius/silverbullet` | SilverBullet's data folder, with each space's revisions |
+| `/mammoth/mercurius/printer` | The [printer](#printer)'s CUPS spool: jobs waiting for Paperless |
 | `/opt/mercurius/db` | Postgres, on the NVMe like Hubbl's |
 
 Valkey, Celery's broker, is a named volume. Nothing is encrypted at rest. [host.conf](../../hosts/space-needle/host.conf) lists the directories and `loft-ctl setup` creates them. The wiki may hold anything, including amounts, document details and OCR text.
@@ -83,6 +84,32 @@ Paperless's own AI is enabled in [Compose](../../services/mercurius/docker-compo
 - **What leaves:** document text goes to helarctos over the LAN, as plain HTTP, for each request. It is held in memory there and not logged: after a real ID document went through, the container logs of llama-swap (helarctos), Paperless and paperless-gpt held no document text or image data. After the bulk second-pass OCR, paperless-gpt's log held large serialized text, probably document text; not yet checked ([plan](../automation/documents.md#llm-improvements)). Recheck after changing llama-swap's `logLevel`; its in-memory `/logs` buffer is not on disk and clears when the container is recreated.
 - **Models:** fetch commands are under [Paperless models](sputnik.md#paperless-models).
 
+## Printer
+
+`mercurius-printer` (profile `printer`, [build](../../services/mercurius/printer/)) is a network printer, queue `Paperless`, that phones and laptops find over AirPrint, Mopria and IPP Everywhere. Each job reaches the backend as a PDF with its text layer (the PPD's final format), and the backend posts it to Paperless's `post_document` with the title the app gave the job. Manual URI: `ipp://192.168.86.28:631/printers/Paperless`.
+
+- **Who can print:** CUPS listens on `192.168.86.28` and loopback and accepts jobs from `192.168.86.0/24` only. Tailnet clients (even through space-needle's advertised route), Docker containers and `Loft DMZ` guests are refused. No login: anyone on the main Wi-Fi can file a document. Web interface off; administer with `sudo docker exec mercurius-printer lpadmin …`.
+- **Discovery:** host networking, because mDNS does not cross a Docker bridge. avahi and D-Bus run inside the container; the host's system bus is never mounted. avahi advertises on the interface holding `192.168.86.28` only, IPv4 only, since CUPS does not listen on the host's IPv6 addresses. It shares 5353/udp with Home Assistant, Music Assistant and Glances; avahi's warning about another mDNS stack is expected.
+- **Into Paperless:** through Caddy at `https://paperless.loft.hsimah.com`, like any LAN client, with the token of a dedicated user. Uploads are owned by that user; both household accounts are superusers and see them. Printed PDFs keep their text, so they need no second-pass OCR.
+- **Spool:** `/mammoth/mercurius/printer`, so jobs waiting for Paperless survive a recreate. The queue is created in the image, because cupsd loads spooled jobs before the entrypoint runs, and the entrypoint resumes jobs held for retry, whose release time CUPS keeps only in an unpersisted cache. Uploaded files are deleted. cupsd resets the directory to `root:lp 0710` when it starts and `loft-ctl setup` sets it back to `littledog:pack-member 775`; both work.
+- **Plain text:** `lp file.txt` is converted with a font that has no text mapping, so its extracted text is scrambled. Apps send PDF and are unaffected.
+
+| Paperless answers | The job |
+|---|---|
+| 2xx | Done; the task ID is logged |
+| unreachable, 408, 429, 5xx | Held and retried every 60 s for 24 h |
+| 401, 403 | Kept; the queue is paused |
+| other 4xx | Dropped; the error is logged |
+
+Set up:
+
+1. In Paperless, create a user `printer`, not a superuser, with the Documents → Add permission, and create its token (admin → Auth Tokens). Optionally create a `printed` tag.
+2. In Mercurius's `.env`, set `PRINTER_PAPERLESS_TOKEN` (and `PRINTER_PAPERLESS_TAG_IDS` to the tag's ID), and add `printer` to `COMPOSE_PROFILES`. Run `loft-ctl setup` to create the spool directory, then `loft-ctl start mercurius`, which builds the image.
+3. `sudo docker exec mercurius-printer lp -d Paperless -t "Printer test" /usr/share/cups/data/testprint`; a document titled "Printer test" appears in Paperless. If the upload returns 403, the user needs more than Add (unverified on 3.3.4).
+4. Print from an iPhone and from an Android phone or laptop. Check that a queued job survives a recreate: stop `paperless`, print, `loft-ctl rebuild mercurius`, and the document arrives once Paperless is back.
+
+The health check (`printer:local`) shows that cupsd answers, not that the queue is running. `sudo docker exec mercurius-printer lpstat -p -o` shows both.
+
 ## Bulk import
 
 The consume folder is recursive, and each folder on a document's path becomes a tag (`consume/Tax/2019/w2.pdf` gets `Tax` and `2019`). Tags are flat: a folder name used in more than one branch becomes one shared tag. The filename becomes the title. After an import, move institution tags to correspondents with [paperless-tag-to-correspondent.sh](../../control-plane/paperless-tag-to-correspondent.sh) (`--dry-run` first; the correspondents must exist), then delete those tags and the ones that only carried the folder layout (years, `Documents`). Deleting a tag leaves its documents in place; wait until paperless-gpt has no documents queued, since it rewrites tag lists.
@@ -101,6 +128,7 @@ None running. One job (Paperless's `document_exporter` output, a Postgres dump a
 
 - **Paperless and Postgres** migrate one way. Run `document_exporter` and `pg_dump` first and read [upgrades](../operations/upgrades.md). The Postgres major (18) moves only with a dump and restore.
 - **SilverBullet:** pin the `-slim` version tag. After an upgrade, reload the browser twice so the service worker picks up the new client.
+- **Printer:** the Debian base is pinned in its [Dockerfile](../../services/mercurius/printer/Dockerfile), which `image-updates.sh` tracks. `loft-ctl rebuild mercurius` rebuilds the image; `loft-ctl start` alone does not rebuild an existing one.
 
 ## Troubleshooting
 
@@ -111,4 +139,6 @@ None running. One job (Paperless's `document_exporter` output, a Postgres dump a
 - **Paperless two-factor activation returns `{"success":false}`**: the code didn't match the secret. Paperless makes a new secret each time the dialog opens; delete the authenticator entry, open the dialog once, scan, and enter the code at once.
 - **Wiki space not found or redirects to the dashboard**: the space is bound to a different hostname than the one in the browser.
 - **Every wiki request redirects to another hostname**, so the dashboard is unreachable: `primaryUrl` in `/mammoth/mercurius/silverbullet/server.json` names it. `sudo docker stop silverbullet`, fix the line with `sudo nano` (which keeps littledog as owner; `sed -i` would not), then start it.
+- **Printer queue paused** (`lpstat -p` shows it disabled after HTTP 401 or 403): fix `PRINTER_PAPERLESS_TOKEN`, then `loft-ctl start mercurius` to recreate the container, which re-enables the queue and resumes the job.
+- **`mercurius-printer` exits with `No interface holds 192.168.86.28`**: space-needle's address changed; update `PRINTER_LAN_ADDRESS` and `PRINTER_LAN_SUBNET` in Compose.
 - **SilverBullet logs `boot mode: single-space`**: a legacy `SB_*` variable is set, or `/mammoth/mercurius/silverbullet` held files before the first boot. Multi-space setup only runs on an empty data folder with no legacy variables.

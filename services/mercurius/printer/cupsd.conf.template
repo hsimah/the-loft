@@ -1,0 +1,55 @@
+# Rendered by entrypoint.sh into /etc/cups/cupsd.conf. @PRINTER_LAN_ADDRESS@
+# and @PRINTER_LAN_SUBNET@ come from the Compose environment.
+LogLevel info
+MaxLogSize 0
+JobRetryInterval 60
+JobRetryLimit 1440
+# Delete each job's file once it is uploaded; Paperless holds the document.
+PreserveJobFiles No
+
+# The LAN address and loopback only: not tailscale0 or the Docker bridges.
+Listen localhost:631
+Listen @PRINTER_LAN_ADDRESS@:631
+Listen /run/cups/cups.sock
+ServerAlias *
+
+Browsing On
+BrowseLocalProtocols dnssd
+DefaultShared Yes
+WebInterface No
+DefaultAuthType Basic
+DefaultEncryption Never
+
+# Printing: loopback and the LAN subnet. Tailnet clients arriving through the
+# advertised route keep their 100.x source and are refused.
+<Location />
+  Order allow,deny
+  Allow from localhost
+  Allow from @PRINTER_LAN_SUBNET@
+</Location>
+
+# Administration only from inside the container: docker exec mercurius-printer lpadmin ...
+<Location /admin>
+  Order allow,deny
+  Allow from localhost
+</Location>
+
+<Policy default>
+  JobPrivateAccess default
+  JobPrivateValues default
+  SubscriptionPrivateAccess default
+  SubscriptionPrivateValues default
+
+  <Limit Create-Job Print-Job Print-URI Validate-Job>
+    Order deny,allow
+  </Limit>
+
+  <Limit Send-Document Send-URI Hold-Job Release-Job Restart-Job Purge-Jobs Set-Job-Attributes Create-Job-Subscription Renew-Subscription Cancel-Subscription Get-Notifications Reprocess-Job Cancel-Current-Job Suspend-Current-Job Resume-Job Cancel-My-Jobs Close-Job CUPS-Move-Job CUPS-Get-Document>
+    Require user @OWNER @SYSTEM
+    Order deny,allow
+  </Limit>
+
+  <Limit All>
+    Order deny,allow
+  </Limit>
+</Policy>

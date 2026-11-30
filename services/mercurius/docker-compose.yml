@@ -203,6 +203,52 @@ services:
     depends_on:
       - paperless
 
+  # A network printer that uploads every job to Paperless as a PDF
+  # (docs/services/mercurius.md#printer). Host networking, because mDNS
+  # (AirPrint, Mopria, IPP Everywhere) does not cross a Docker bridge. CUPS
+  # listens on the LAN address and loopback only and accepts jobs from the LAN
+  # subnet; it reaches Paperless through Caddy like any LAN client.
+  printer:
+    profiles: [printer]
+    build: ./printer
+    image: mercurius-printer:local
+    container_name: mercurius-printer
+    restart: unless-stopped
+    init: true
+    network_mode: host
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - FSETID
+      - KILL
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      PAPERLESS_URL: https://paperless.${LOFT_DOMAIN?}
+      PAPERLESS_API_TOKEN: ${PRINTER_PAPERLESS_TOKEN:-}
+      PAPERLESS_TAG_IDS: ${PRINTER_PAPERLESS_TAG_IDS:-}
+      PRINTER_LAN_ADDRESS: 192.168.86.28
+      PRINTER_LAN_SUBNET: 192.168.86.0/24
+      PRINTER_LOCATION: space-needle
+    volumes:
+      # Jobs waiting for Paperless survive a recreate; uploaded files are deleted.
+      - type: bind
+        source: /mammoth/mercurius/printer
+        target: /var/spool/cups
+        bind:
+          create_host_path: false
+
   db:
     image: postgres:18.7
     container_name: mercurius-db

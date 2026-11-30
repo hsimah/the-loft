@@ -24,7 +24,7 @@ Fleet configuration for The Loft: shared service definitions, per-host configura
 | [howlr](docs/services/howlr.md) | space-needle (server); calavera, woodstock, fjord (clients) | Music Assistant + Snapcast |
 | [hubbl](docs/services/hubbl.md) | space-needle | Immich photo library; the only space-needle service published on the tunnel |
 | [kennl](docs/services/kennl.md) | space-needle (forge), helarctos (runner) | Forgejo forge and Actions runner |
-| [mercurius](docs/services/mercurius.md) | space-needle | Household wiki and documents — SilverBullet and Paperless-ngx on an encrypted volume |
+| [mercurius](docs/services/mercurius.md) | space-needle | Household wiki and documents — SilverBullet and Paperless-ngx, with a network printer that files into Paperless |
 | [mushr](docs/services/mushr.md) | space-needle, viking | Caddy + Cloudflare Tunnel + LAN DNS |
 | [pawpcorn](docs/services/pawpcorn.md) | space-needle | Plex |
 | [pawst](docs/services/pawst.md) | viking | Blog `hsimah.com` |

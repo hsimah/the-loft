@@ -1,6 +1,6 @@
 # Documents: Paperless in Mercurius
 
-The document half of [Mercurius](mercurius.md): financial, medical and personal records, and any other document, in Paperless-ngx on the encrypted volume. Every document is searchable by content; the original is kept forever so its text can be re-read as models improve. Paperless with standard OCR is live in Mercurius ([service page](../services/mercurius.md)). This page holds the OCR, intake and backup work still to come.
+The document half of [Mercurius](mercurius.md): financial, medical and personal records, and any other document, in Paperless-ngx. Every document is searchable by content; the original is kept forever so its text can be re-read as models improve. Paperless with standard OCR is live in Mercurius ([service page](../services/mercurius.md)). This page holds the OCR, intake and backup work still to come.
 
 ## Stack
 
@@ -30,7 +30,7 @@ Paperless 3.3's AI does not fill custom fields and takes no custom prompts. Due 
 
 Every document goes to Paperless, not into wiki attachments: the wiki holds notes and links, and SilverBullet does not index text inside images or PDFs.
 
-1. **Phone**: no scanner; photograph paper and upload through the web UI or a Paperless mobile app (over Tailscale off-LAN), or print to the planned Paperless printer queue ([#166](https://kennl.loft.hsimah.com/hsimah/the-loft/issues/166)).
+1. **Phone**: no scanner; photograph paper and upload through the web UI or a Paperless mobile app (over Tailscale off-LAN), or print to the [Paperless printer](../services/mercurius.md#printer) from any app.
 2. **OneDrive remainder**: retarget [onedrive-pull.sh](../../control-plane/onedrive-pull.sh) at a vault staging directory, then triage: documents to Paperless, everything else to general files. OneDrive is paid until May 2027.
 3. **Email**: forward to the vault address ([intake](intake.md)).
 

@@ -5,10 +5,22 @@ n8n workflows that run Claude Code on Forgejo issues and pull requests, driven b
 | Workflow | Webhook path | Trigger | Runs | Then |
 |---|---|---|---|---|
 | [coding](forgejo-agent-coding.json) | `forgejo-issue-label` | `agent:ready` on an open issue | `implement` on `claude/issue-<n>` | Opens a PR labelled `agent:review` and links it on the issue; on failure, comments and labels the issue `agent:needs-human` |
-| [review](forgejo-agent-review.json) | `forgejo-pull-request-label` | `agent:review` on an open PR from a `claude/` branch in the same repository | `review` (read-only) | Posts the review; `agent:human` and a review request to you on approve, `agent:changes` on changes, `agent:needs-human` on a bad verdict or after 3 rounds |
-| [rework](forgejo-agent-rework.json) | `forgejo-pull-request-rework` | `agent:changes` on an open PR from a `claude/` branch in the same repository, with a Claude review or your comments to act on | `rework` on the PR's branch | Comments the pushed commit and relabels `agent:review`; otherwise `agent:needs-human` |
+| [review](forgejo-agent-review.json) | `forgejo-pull-request-label` | `agent:review` on an open PR from a `claude/` branch in the same repository | [CI gate](#ci-gate), then `review` (read-only) | Posts the review; `agent:human` and a review request to you on approve, `agent:changes` on changes, `agent:needs-human` on a bad verdict or after 3 rounds |
+| [rework](forgejo-agent-rework.json) | `forgejo-pull-request-rework` | `agent:changes` on an open PR from a `claude/` branch in the same repository, with a `rodnik` review (Claude or CI) or your comments to act on | `rework` on the PR's branch | Comments the pushed commit and relabels `agent:review`; otherwise `agent:needs-human` |
+| [ci](forgejo-agent-ci.json) | `forgejo-action-run` | A finished Actions run on the head commit of a PR at `agent:ci` | nothing | Relabels `agent:review` once a status failed or none is pending |
 
-`agent:working` (issue and rework) and `agent:reviewing` (review) mark a run in progress, and a second event while one is on is ignored.
+`agent:working` (issue and rework) and `agent:reviewing` (review) mark a run in progress, and a second event while one is on is ignored. `agent:ci` marks a PR waiting for CI.
+
+## CI gate
+
+Claude cannot run tests in its sandbox; the repository's Forgejo Actions do. Before running Claude, the review workflow waits 20 s for runs to register and reads the combined status of the head commit:
+
+- **No statuses:** reviews, telling Claude no CI ran.
+- **Pending:** swaps `agent:review` for `agent:ci` and stops. The ci workflow requeues it when a run finishes; the review workflow also rechecks once after parking, so a run that ends in between is not missed.
+- **Failed** (any `failure` or `error`, even with others pending): no Claude run. Fetches the failed step's log of up to three failed jobs (`actions/runs?head_sha`, `runs/{id}/jobs`, `jobs/{id}`, `jobs/{id}/logs?step=N`; Forgejo 16+) and posts the last 120 lines as a `rodnik` review, then sets `agent:changes`. The review counts as a round and is what rework acts on; Claude's own review skips it by its `<!-- agent:ci-failure -->` marker.
+- **Passed:** reviews, with the passed checks in the prompt.
+
+A PR stays at `agent:ci` while the runner is down or a job never finishes. Remove `agent:ci` and add `agent:review` to retry.
 
 ## Gates
 
@@ -18,10 +30,10 @@ n8n workflows that run Claude Code on Forgejo issues and pull requests, driven b
 
 ## Setup
 
-1. Create the seven `agent:*` labels above at organisation level; a claim fails if its label is missing.
+1. Create the eight `agent:*` labels above at organisation level; a claim fails if its label is missing.
 2. Credentials in n8n, before importing (the exports name them but hold no secrets):
    - `Forgejo webhook (inbound)`: Header Auth that the webhook triggers check. Its value goes in each Forgejo webhook's Authorization header.
    - `Forgejo credential (rodnik)`: Header Auth carrying `rodnik`'s Forgejo API token.
    - `SSH Private Key account`: `rodnik@space-needle` with the private half of [n8n_rodnik_ed25519.pub](../claude-headless/n8n_rodnik_ed25519.pub).
 3. Import each file (⋯ → Import from File), reselect the credentials on the nodes, then publish.
-4. In Forgejo, add a webhook per workflow pointing at its production URL (`https://n8n.loft.hsimah.com/webhook/<path>`), with the Authorization header from step 2, for the custom event **Issue Label** (coding) or **Pull Request Label** (review and rework). Forgejo refuses private addresses by default, so its `app.ini` `[webhook] ALLOWED_HOST_LIST` must admit n8n.
+4. In Forgejo, add a webhook per workflow pointing at its production URL (`https://n8n.loft.hsimah.com/webhook/<path>`), with the Authorization header from step 2, for the custom event **Issue Label** (coding), **Pull Request Label** (review and rework) or the action run success and failure events (ci). Forgejo refuses private addresses by default, so its `app.ini` `[webhook] ALLOWED_HOST_LIST` must admit n8n.

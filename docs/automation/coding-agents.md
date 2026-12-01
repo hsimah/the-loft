@@ -8,6 +8,7 @@ Live: Forgejo ([Kennl](../services/kennl.md)) label events trigger an n8n workfl
 - **Git on the host:** the forced command clones, checks out, commits and pushes as `rodnik`. Claude edits files only inside the sandbox. `review` pushes nothing.
 - **Sandbox:** rootless Podman ([Containerfile](../../services/sputnik/claude-headless/Containerfile.claude-headless)), reaching only the Anthropic API, through a tinyproxy allowlist ([hosts](../../services/sputnik/claude-headless/tinyproxy-allowed-hosts)).
 - **Models:** Sonnet for `implement` and `rework`, Opus for `review`. Each run is capped at 30 minutes.
+- **Tests:** the sandbox has no dependencies or network, so the repository's Forgejo Actions on helarctos are the test run. The review waits for them; a failure goes back to rework with the failed step's log instead of to Opus ([CI gate](../../services/sputnik/workflows/forgejo-agent.md#ci-gate)).
 - **Provisioning:** [provision-rodnik.sh](../../services/sputnik/claude-headless/provision-rodnik.sh), run as root on space-needle.
 
 ## Repositories

@@ -1,0 +1,228 @@
+{
+  "name": "Forgejo agent: CI finished",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "forgejo-action-run",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -368,
+        256
+      ],
+      "id": "ac25f0b6-c9bf-48d3-8d11-726b12980b80",
+      "name": "Forgejo action run",
+      "webhookId": "bdcc8f60-885a-4711-b7a5-140c3abd8da3",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "0Et7rMVRVOjIntve",
+          "name": "Forgejo webhook (inbound)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Forgejo sends action_run_success and action_run_failure once per finished\n// workflow run. The run names the repository and the commit it ran on.\nconst forgejoApiBaseUrl = 'https://kennl.loft.hsimah.com/api/v1';\n\nconst runEvent = $input.first().json.body ?? {};\nconst workflowRun = runEvent.run ?? {};\nconst repositoryFullName = workflowRun.repository?.full_name ?? runEvent.repository?.full_name ?? '';\nconst commitSha = workflowRun.commit_sha ?? '';\n\nif (!repositoryFullName || !/^[0-9a-f]{40,64}$/.test(commitSha)) {\n  console.log(`Ignored run event: repository '${repositoryFullName}', commit '${commitSha}'`);\n  return [];\n}\n\nreturn [{ json: { forgejoApiBaseUrl, repositoryFullName, commitSha } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -128,
+        256
+      ],
+      "id": "8b33555f-c3ab-4c1d-a880-7e4cdda58d4a",
+      "name": "Read run event"
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "url": "={{ $('Read run event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read run event').first().json.repositoryFullName }}/pulls",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "state",
+              "value": "open"
+            },
+            {
+              "name": "limit",
+              "value": "50"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        112,
+        256
+      ],
+      "id": "65d23a2d-6126-42f3-b1f5-6d1f1c9a5096",
+      "name": "List open pull requests",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Open pull requests arrive one item per PR. Only claude/ branches in the same\n// repository, parked at agent:ci on the commit that just finished, go on.\nconst runEvent = $('Read run event').first().json;\n\nconst parkedPullRequests = $input\n  .all()\n  .map((item) => item.json)\n  .filter((pullRequest) => Number.isInteger(pullRequest.number))\n  .filter((pullRequest) => pullRequest.state === 'open' && !pullRequest.merged)\n  .filter((pullRequest) => pullRequest.head?.sha === runEvent.commitSha)\n  .filter((pullRequest) => String(pullRequest.head?.ref ?? '').startsWith('claude/'))\n  .filter((pullRequest) => pullRequest.head?.repo?.full_name === runEvent.repositoryFullName)\n  .filter((pullRequest) => (pullRequest.labels ?? []).some((label) => label.name === 'agent:ci'));\n\nif (parkedPullRequests.length === 0) {\n  console.log(`No PR parked at agent:ci on ${runEvent.repositoryFullName}@${runEvent.commitSha.slice(0, 7)}`);\n  return [];\n}\n\nreturn parkedPullRequests.map((pullRequest) => ({\n  json: {\n    pullRequestNumber: pullRequest.number,\n    labelNames: (pullRequest.labels ?? []).map((label) => label.name),\n  },\n}));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        352,
+        256
+      ],
+      "id": "dd106dda-5fef-4e5b-9f3f-a890fb3c9dfe",
+      "name": "Pick parked pull requests"
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "url": "={{ $('Read run event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read run event').first().json.repositoryFullName }}/commits/{{ $('Read run event').first().json.commitSha }}/status"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        592,
+        256
+      ],
+      "id": "c1c9f083-97a0-49c6-965e-b1201bc38f84",
+      "name": "Get CI status",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Requeue a parked PR once a status on its commit failed, or none is pending:\n// the same rule as the review workflow, which then reviews or posts the failure.\nconst runEvent = $('Read run event').first().json;\nconst parkedPullRequests = $('Pick parked pull requests').all().map((item) => item.json);\nconst combinedStatus = $input.first().json;\nconst statuses = Array.isArray(combinedStatus.statuses) ? combinedStatus.statuses : [];\n\nif (!Array.isArray(combinedStatus.statuses)) {\n  console.log(`Could not read CI status for ${runEvent.repositoryFullName}@${runEvent.commitSha.slice(0, 7)}`);\n  return [];\n}\nconst hasFailure = statuses.some((status) => ['failure', 'error'].includes(status.status));\nconst hasPending = statuses.some((status) => status.status === 'pending');\nif (!hasFailure && hasPending) {\n  console.log(`CI still running on ${runEvent.repositoryFullName}@${runEvent.commitSha.slice(0, 7)}`);\n  return [];\n}\n\nreturn parkedPullRequests.map((parkedPullRequest) => ({\n  json: {\n    pullRequestNumber: parkedPullRequest.pullRequestNumber,\n    finalLabelNames: [...parkedPullRequest.labelNames.filter((labelName) => labelName !== 'agent:ci'), 'agent:review'],\n  },\n}));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        832,
+        256
+      ],
+      "id": "ccb4c3ee-8d8c-41ad-9511-f1e76eee0911",
+      "name": "Pick finished"
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "method": "PUT",
+        "url": "={{ $('Read run event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read run event').first().json.repositoryFullName }}/issues/{{ $json.pullRequestNumber }}/labels",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: $json.finalLabelNames }) }}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1072,
+        256
+      ],
+      "id": "c0676962-b758-40a5-964e-becad4e6d5a6",
+      "name": "Requeue for review",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Forgejo action run": {
+      "main": [
+        [
+          {
+            "node": "Read run event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read run event": {
+      "main": [
+        [
+          {
+            "node": "List open pull requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List open pull requests": {
+      "main": [
+        [
+          {
+            "node": "Pick parked pull requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick parked pull requests": {
+      "main": [
+        [
+          {
+            "node": "Get CI status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get CI status": {
+      "main": [
+        [
+          {
+            "node": "Pick finished",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick finished": {
+      "main": [
+        [
+          {
+            "node": "Requeue for review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "tags": []
+}

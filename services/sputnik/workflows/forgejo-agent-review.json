@@ -68,6 +68,10 @@
         "queryParameters": {
           "parameters": [
             {
+              "name": "since",
+              "value": "={{ new Date(Date.now() - 15 * 60 * 1000).toISOString() }}"
+            },
+            {
               "name": "limit",
               "value": "50"
             }
@@ -151,7 +155,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const labelEvent = $('Read PR label event').first().json;\nconst pullRequest = $('Get pull request').first().json;\nconst timelineEvents = $('Get PR timeline').all().map((item) => item.json);\nconst earlierRunnerReviews = $('Get PR reviews')\n  .all()\n  .map((item) => item.json)\n  .filter((review) => review.user?.login === labelEvent.runnerLogin);\nconst linkedIssue = $input.first().json;\nconst currentLabelNames = (pullRequest.labels ?? []).map((label) => label.name);\n\nconst latestReviewLabeller = timelineEvents\n  .filter((timelineEvent) => timelineEvent.type === 'label' && timelineEvent.label?.name === 'agent:review')\n  .at(-1)?.user?.login;\n\nconst gateFailures = [];\nif (pullRequest.state !== 'open' || pullRequest.merged) {\n  gateFailures.push('pull request is not open');\n}\nif (!String(pullRequest.head?.ref ?? '').startsWith('claude/')) {\n  gateFailures.push(`head branch ${pullRequest.head?.ref} is not a claude/ branch`);\n}\nif (pullRequest.head?.repo?.full_name !== labelEvent.repositoryFullName) {\n  gateFailures.push('head branch lives in another repository');\n}\nif (!currentLabelNames.includes('agent:review')) {\n  gateFailures.push('agent:review is no longer on the pull request');\n}\nif (currentLabelNames.includes('agent:reviewing')) {\n  gateFailures.push('pull request is already being reviewed');\n}\nif (!labelEvent.trustedLabellers.includes(latestReviewLabeller)) {\n  gateFailures.push(`agent:review was last added by ${latestReviewLabeller ?? 'nobody'}`);\n}\n\nif (gateFailures.length > 0) {\n  console.log(`Review gate stopped #${labelEvent.pullRequestNumber}: ${gateFailures.join('; ')}`);\n  return [];\n}\n\nconst reviewRound = earlierRunnerReviews.length + 1;\nconst reviewRoundsExhausted = reviewRound > labelEvent.maximumReviewRounds;\nconst linkedIssueIsFromOwner =\n  Number.isInteger(linkedIssue.number) && linkedIssue.user?.login === labelEvent.ownerLogin;\nconst handoffLabelNames = ['agent:review', 'agent:changes', 'agent:human', 'agent:needs-human'];\nconst unrelatedLabelNames = currentLabelNames.filter((labelName) => !handoffLabelNames.includes(labelName));\n\nreturn [\n  {\n    json: {\n      ...labelEvent,\n      headBranchName: pullRequest.head.ref,\n      baseBranchName: pullRequest.base.ref,\n      pullRequestTitle: pullRequest.title,\n      reviewRound,\n      reviewRoundsExhausted,\n      linkedIssueText: linkedIssueIsFromOwner\n        ? `Issue #${linkedIssue.number}: ${linkedIssue.title}\\n\\n${linkedIssue.body ?? ''}`\n        : '',\n      earlierReviewBodies: earlierRunnerReviews.map((review) => review.body ?? ''),\n      claimedLabelNames: reviewRoundsExhausted\n        ? [...unrelatedLabelNames, 'agent:needs-human']\n        : [...unrelatedLabelNames, 'agent:reviewing'],\n    },\n  },\n];\n"
+        "jsCode": "const labelEvent = $('Read PR label event').first().json;\nconst pullRequest = $('Get pull request').first().json;\nconst timelineEvents = $('Get PR timeline').all().map((item) => item.json);\nconst earlierRunnerReviews = $('Get PR reviews')\n  .all()\n  .map((item) => item.json)\n  .filter((review) => review.user?.login === labelEvent.runnerLogin);\nconst linkedIssue = $input.first().json;\nconst currentLabelNames = (pullRequest.labels ?? []).map((label) => label.name);\n\nconst latestReviewLabeller = timelineEvents\n  .filter((timelineEvent) => timelineEvent.type === 'label' && timelineEvent.label?.name === 'agent:review')\n  .at(-1)?.user?.login;\n\nconst gateFailures = [];\nif (pullRequest.state !== 'open' || pullRequest.merged) {\n  gateFailures.push('pull request is not open');\n}\nif (!String(pullRequest.head?.ref ?? '').startsWith('claude/')) {\n  gateFailures.push(`head branch ${pullRequest.head?.ref} is not a claude/ branch`);\n}\nif (pullRequest.head?.repo?.full_name !== labelEvent.repositoryFullName) {\n  gateFailures.push('head branch lives in another repository');\n}\nif (!currentLabelNames.includes('agent:review')) {\n  gateFailures.push('agent:review is no longer on the pull request');\n}\nif (currentLabelNames.includes('agent:reviewing')) {\n  gateFailures.push('pull request is already being reviewed');\n}\nif (!labelEvent.trustedLabellers.includes(latestReviewLabeller)) {\n  gateFailures.push(`agent:review was last added by ${latestReviewLabeller ?? 'nobody'}`);\n}\n\nif (gateFailures.length > 0) {\n  console.log(`Review gate stopped #${labelEvent.pullRequestNumber}: ${gateFailures.join('; ')}`);\n  return [];\n}\n\nconst reviewRound = earlierRunnerReviews.length + 1;\nconst reviewRoundsExhausted = reviewRound > labelEvent.maximumReviewRounds;\nconst linkedIssueIsFromOwner =\n  Number.isInteger(linkedIssue.number) && linkedIssue.user?.login === labelEvent.ownerLogin;\nconst handoffLabelNames = ['agent:review', 'agent:ci', 'agent:changes', 'agent:human', 'agent:needs-human'];\nconst unrelatedLabelNames = currentLabelNames.filter((labelName) => !handoffLabelNames.includes(labelName));\n\nreturn [\n  {\n    json: {\n      ...labelEvent,\n      headBranchName: pullRequest.head.ref,\n      headSha: pullRequest.head.sha,\n      baseBranchName: pullRequest.base.ref,\n      pullRequestTitle: pullRequest.title,\n      reviewRound,\n      reviewRoundsExhausted,\n      linkedIssueText: linkedIssueIsFromOwner\n        ? `Issue #${linkedIssue.number}: ${linkedIssue.title}\\n\\n${linkedIssue.body ?? ''}`\n        : '',\n      earlierReviewBodies: earlierRunnerReviews.map((review) => review.body ?? ''),\n      claimedLabelNames: reviewRoundsExhausted\n        ? [...unrelatedLabelNames, 'agent:needs-human']\n        : [...unrelatedLabelNames, 'agent:reviewing'],\n    },\n  },\n];\n\n"
       },
       "id": "13d4823d-d98c-4179-8eb5-ff52023c5ce4",
       "name": "Check review gate",
@@ -190,14 +194,14 @@
     },
     {
       "parameters": {
-        "jsCode": "const gatePassed = $('Check review gate').first().json;\n\nif (gatePassed.reviewRoundsExhausted) {\n  return [{ json: { ...gatePassed, runReview: false } }];\n}\n\nconst labelsAfterClaim = $input.all().map((item) => item.json);\nif (!labelsAfterClaim.some((label) => label.name === 'agent:reviewing')) {\n  throw new Error('agent:reviewing was not applied to the pull request. Check the label exists in the organisation.');\n}\n\nconst earlierReviewsText = gatePassed.earlierReviewBodies\n  .map((reviewBody, reviewIndex) => `--- Review ${reviewIndex + 1} ---\\n${reviewBody}`)\n  .join('\\n\\n');\n\nconst reviewPrompt = `Review pull request #${gatePassed.pullRequestNumber} in ${gatePassed.repositoryFullName} \\\n(round ${gatePassed.reviewRound} of ${gatePassed.maximumReviewRounds}).\nYou are on its branch, ${gatePassed.headBranchName}. The base branch is origin/${gatePassed.baseBranchName}.\nThe workspace is read-only: you review, you do not change anything.\n\nRead CLAUDE.md if the repository has one. See the change with:\n  git log origin/${gatePassed.baseBranchName}..HEAD\n  git diff origin/${gatePassed.baseBranchName}...HEAD\n\nThe issue this pull request implements (empty if none):\n<issue>\n${gatePassed.linkedIssueText}\n</issue>\n\nYour earlier reviews of this pull request, oldest first (empty on the first round). Check each required change was addressed:\n<earlier-reviews>\n${earlierReviewsText}\n</earlier-reviews>\n\nRequest changes only for bugs, requirements of the issue that are not met, or CLAUDE.md violations.\nMention nits, but do not block on them.\n\nReply with ONLY one JSON object and nothing else, either:\n{\"verdict\": \"approve\", \"review\": \"<markdown: a short summary of what you checked>\"}\nor:\n{\"verdict\": \"changes\", \"review\": \"<markdown: a numbered list of the required changes>\"}`;\n\nconst encodedPrompt = Buffer.from(reviewPrompt, 'utf8').toString('base64');\nconst maximumEncodedPromptLength = 100000;\nif (encodedPrompt.length > maximumEncodedPromptLength) {\n  throw new Error(`Review prompt for #${gatePassed.pullRequestNumber} is too long (${encodedPrompt.length} base64 characters).`);\n}\n\nreturn [\n  {\n    json: {\n      ...gatePassed,\n      runReview: true,\n      sshCommand: `review ${gatePassed.repositoryFullName} ${gatePassed.headBranchName} ${encodedPrompt}`,\n    },\n  },\n];\n"
+        "jsCode": "const gatePassed = $('Check review gate').first().json;\nconst ciStatus = $('Read CI status').first().json;\n\nconst ciFailureMarker = '<!-- agent:ci-failure -->';\nconst earlierReviewsText = gatePassed.earlierReviewBodies\n  .filter((reviewBody) => !reviewBody.startsWith(ciFailureMarker))\n  .map((reviewBody, reviewIndex) => `--- Review ${reviewIndex + 1} ---\\n${reviewBody}`)\n  .join('\\n\\n');\n\nconst ciText = {\n  passed: `CI passed on this commit:\\n${ciStatus.ciSummary}`,\n  none: 'No CI ran on this commit, so nothing has executed this code. Check correctness by reading it.',\n  unknown: 'The CI status of this commit could not be read. Do not assume it passed.',\n}[ciStatus.ciState];\n\nconst reviewPrompt = `Review pull request #${gatePassed.pullRequestNumber} in ${gatePassed.repositoryFullName} \\\n(round ${gatePassed.reviewRound} of ${gatePassed.maximumReviewRounds}).\nYou are on its branch, ${gatePassed.headBranchName}. The base branch is origin/${gatePassed.baseBranchName}.\nThe workspace is read-only: you review, you do not change anything.\n\nRead CLAUDE.md if the repository has one. See the change with:\n  git log origin/${gatePassed.baseBranchName}..HEAD\n  git diff origin/${gatePassed.baseBranchName}...HEAD\n\nThe issue this pull request implements (empty if none):\n<issue>\n${gatePassed.linkedIssueText}\n</issue>\n\nYour earlier reviews of this pull request, oldest first (empty on the first round). Check each required change was addressed:\n<earlier-reviews>\n${earlierReviewsText}\n</earlier-reviews>\n\nThe repository's CI on the commit you are reviewing. You cannot run tests yourself:\n<ci>\n${ciText}\n</ci>\n\nRequest changes only for bugs, requirements of the issue that are not met, or CLAUDE.md violations.\nMention nits, but do not block on them.\n\nReply with ONLY one JSON object and nothing else, either:\n{\"verdict\": \"approve\", \"review\": \"<markdown: a short summary of what you checked>\"}\nor:\n{\"verdict\": \"changes\", \"review\": \"<markdown: a numbered list of the required changes>\"}`;\n\nconst encodedPrompt = Buffer.from(reviewPrompt, 'utf8').toString('base64');\nconst maximumEncodedPromptLength = 100000;\nif (encodedPrompt.length > maximumEncodedPromptLength) {\n  throw new Error(`Review prompt for #${gatePassed.pullRequestNumber} is too long (${encodedPrompt.length} base64 characters).`);\n}\n\nreturn [\n  {\n    json: {\n      ...gatePassed,\n      runReview: true,\n      sshCommand: `review ${gatePassed.repositoryFullName} ${gatePassed.headBranchName} ${encodedPrompt}`,\n    },\n  },\n];\n"
       },
       "id": "78ed870c-bea8-4275-8974-4187cd63d6c0",
       "name": "Build review request",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1552,
+        3232,
         256
       ]
     },
@@ -245,7 +249,7 @@
       "type": "n8n-nodes-base.ssh",
       "typeVersion": 1,
       "position": [
-        2032,
+        3472,
         64
       ],
       "credentials": {
@@ -265,7 +269,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2272,
+        3712,
         64
       ]
     },
@@ -299,7 +303,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        2512,
+        3952,
         64
       ]
     },
@@ -319,7 +323,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2752,
+        4192,
         -144
       ],
       "credentials": {
@@ -346,7 +350,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2992,
+        4432,
         -144
       ],
       "executeOnce": true,
@@ -374,7 +378,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2752,
+        4192,
         256
       ],
       "credentials": {
@@ -397,7 +401,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3232,
+        4672,
         64
       ],
       "executeOnce": true,
@@ -417,7 +421,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3472,
+        4912,
         64
       ]
     },
@@ -437,7 +441,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3712,
+        5152,
         64
       ],
       "credentials": {
@@ -455,7 +459,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ body: 'Stopped after ' + $json.maximumReviewRounds + ' Claude review rounds without approval. Over to you.' }) }}",
+        "jsonBody": "={{ JSON.stringify({ body: 'Stopped after ' + $json.maximumReviewRounds + ' review rounds (Claude reviews and CI failures) without approval. Over to you.' }) }}",
         "options": {}
       },
       "id": "1d2c1f38-c570-4ae2-be9c-0f5c81146e72",
@@ -473,6 +477,466 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const gatePassed = $('Check review gate').first().json;\n\nif (gatePassed.reviewRoundsExhausted) {\n  return [{ json: { ...gatePassed, runReview: false } }];\n}\n\nconst labelsAfterClaim = $input.all().map((item) => item.json);\nif (!labelsAfterClaim.some((label) => label.name === 'agent:reviewing')) {\n  throw new Error('agent:reviewing was not applied to the pull request. Check the label exists in the organisation.');\n}\n\nreturn [{ json: { ...gatePassed, runReview: true } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1552,
+        256
+      ],
+      "id": "aaf1c7ba-c611-4942-a3f4-b8d113bb3811",
+      "name": "Confirm claim"
+    },
+    {
+      "parameters": {
+        "amount": 20,
+        "unit": "seconds"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2032,
+        256
+      ],
+      "id": "fba0502c-7323-47d5-b79a-8e217813c3a0",
+      "name": "Wait for CI to register",
+      "webhookId": "2446ee37-4953-4887-87a3-d0706ad2ea9f"
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "url": "={{ $('Read PR label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read PR label event').first().json.repositoryFullName }}/commits/{{ $('Check review gate').first().json.headSha }}/status"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2272,
+        256
+      ],
+      "id": "4d4d0f01-6433-45c2-83c4-444b5881e5ec",
+      "name": "Get CI status",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Combined commit status of the PR's head commit. Forgejo Actions reports one\n// status per job; other tools may add their own. Any failure stops the review,\n// even while other jobs still run, so rework starts as early as possible.\nconst gatePassed = $('Check review gate').first().json;\nconst combinedStatus = $input.first().json;\nconst statuses = Array.isArray(combinedStatus.statuses) ? combinedStatus.statuses : [];\n\nconst failedStatuses = statuses.filter((status) => ['failure', 'error'].includes(status.status));\nconst pendingStatuses = statuses.filter((status) => status.status === 'pending');\n\nlet ciState;\nif (combinedStatus.error || !Array.isArray(combinedStatus.statuses)) {\n  ciState = 'unknown';\n} else if (statuses.length === 0) {\n  ciState = 'none';\n} else if (failedStatuses.length > 0) {\n  ciState = 'failure';\n} else if (pendingStatuses.length > 0) {\n  ciState = 'pending';\n} else {\n  ciState = 'passed';\n}\n\nconst ciSummary = statuses\n  .map((status) => `- ${status.context}: ${status.status}${status.description ? ` (${status.description})` : ''}`)\n  .join('\\n');\n\nconst labelNamesWithout = (removedLabelName) =>\n  gatePassed.claimedLabelNames.filter((labelName) => labelName !== 'agent:reviewing' && labelName !== removedLabelName);\n\nconsole.log(`CI for #${gatePassed.pullRequestNumber} at ${gatePassed.headSha.slice(0, 7)}: ${ciState}`);\n\nreturn [\n  {\n    json: {\n      ciState,\n      ciSummary,\n      failedStatuses: failedStatuses.map((status) => ({\n        context: status.context,\n        description: status.description ?? '',\n        targetUrl: status.target_url ?? '',\n      })),\n      parkedLabelNames: [...labelNamesWithout('agent:ci'), 'agent:ci'],\n      requeuedLabelNames: [...labelNamesWithout('agent:review'), 'agent:review'],\n      ciFailedLabelNames: [...labelNamesWithout('agent:changes'), 'agent:changes'],\n    },\n  },\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2512,
+        256
+      ],
+      "id": "350b9deb-9e80-4cba-9779-4b13b749fe28",
+      "name": "Read CI status"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "6ff1c009-5f93-4214-9448-62f73e2582c3",
+              "leftValue": "={{ $json.ciState === 'failure' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2752,
+        256
+      ],
+      "id": "11d67214-ceb0-423b-a8d1-3a735555a1ca",
+      "name": "CI failed?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "304b5201-e3b5-4757-b37d-fe20a913638f",
+              "leftValue": "={{ $json.ciState === 'pending' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2992,
+        256
+      ],
+      "id": "61b95751-9bea-40c2-9d90-e2ed393c7d0a",
+      "name": "CI still running?"
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "method": "PUT",
+        "url": "={{ $('Read PR label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read PR label event').first().json.repositoryFullName }}/issues/{{ $('Read PR label event').first().json.pullRequestNumber }}/labels",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: $('Read CI status').first().json.parkedLabelNames }) }}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3232,
+        464
+      ],
+      "id": "2b938b27-0491-46fb-a6ba-d6c2a1614bd2",
+      "name": "Park at agent:ci",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "url": "={{ $('Read PR label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read PR label event').first().json.repositoryFullName }}/commits/{{ $('Check review gate').first().json.headSha }}/status"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3472,
+        464
+      ],
+      "id": "47ff5153-1f55-497f-898e-0f3634f2e579",
+      "name": "Get CI status (recheck)",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "63ff4dce-df31-4114-b9ad-9f8f7e95ccff",
+              "leftValue": "={{ Array.isArray($json.statuses) && ($json.statuses.some((s) => ['failure', 'error'].includes(s.status)) || !$json.statuses.some((s) => s.status === 'pending')) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3712,
+        464
+      ],
+      "id": "aa50b631-18df-4a0e-a187-1132e889b7e3",
+      "name": "CI finished meanwhile?"
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "method": "PUT",
+        "url": "={{ $('Read PR label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read PR label event').first().json.repositoryFullName }}/issues/{{ $('Read PR label event').first().json.pullRequestNumber }}/labels",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: $('Read CI status').first().json.requeuedLabelNames }) }}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3952,
+        464
+      ],
+      "id": "6cab70fb-6202-4ab0-a3d6-f8e895752389",
+      "name": "Requeue for review",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "url": "={{ $('Read PR label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read PR label event').first().json.repositoryFullName }}/actions/runs",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "head_sha",
+              "value": "={{ $('Check review gate').first().json.headSha }}"
+            },
+            {
+              "name": "limit",
+              "value": "20"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2992,
+        656
+      ],
+      "id": "63d034bf-db9f-4616-a7b1-93cb7bfc9e4c",
+      "name": "Get CI runs",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per failed run on the head commit, at most two (a push and a\n// pull_request run of the same workflow often both fail).\nconst maximumRuns = 2;\nconst workflowRuns = $input.first().json.workflow_runs ?? [];\n\nconst failedRunIds = workflowRuns\n  .filter((workflowRun) => workflowRun.status === 'failure')\n  .map((workflowRun) => workflowRun.id)\n  .slice(0, maximumRuns);\n\nif (failedRunIds.length === 0) {\n  return [{ json: { runId: 0 } }];\n}\nreturn failedRunIds.map((runId) => ({ json: { runId } }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3232,
+        656
+      ],
+      "id": "5aa2f266-a7db-4407-bcbd-bf2e2ca3cb0f",
+      "name": "Pick failed runs"
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "url": "={{ $('Read PR label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read PR label event').first().json.repositoryFullName }}/actions/runs/{{ $json.runId }}/jobs"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3472,
+        656
+      ],
+      "id": "a815acf6-36bb-4f33-ad92-2cf831c62748",
+      "name": "Get run jobs",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// The jobs list arrives one item per job. Keep the failed ones, at most three.\nconst maximumJobs = 3;\nconst seenJobIds = new Set();\n\nconst failedJobs = $input\n  .all()\n  .map((item) => item.json)\n  .filter((job) => Number.isInteger(job.id) && job.status === 'failure')\n  .filter((job) => !seenJobIds.has(job.id) && seenJobIds.add(job.id))\n  .slice(0, maximumJobs);\n\nif (failedJobs.length === 0) {\n  return [{ json: { jobId: 0 } }];\n}\nreturn failedJobs.map((job) => ({ json: { jobId: job.id } }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3712,
+        656
+      ],
+      "id": "cdf226cc-7120-4d88-9c88-250f414156ef",
+      "name": "Pick failed jobs"
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "url": "={{ $('Read PR label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read PR label event').first().json.repositoryFullName }}/actions/jobs/{{ $json.jobId }}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3952,
+        656
+      ],
+      "id": "0a67f594-6754-465e-973c-2994541c9b1a",
+      "name": "Get failed job",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Only GET /actions/jobs/{id} returns steps. Step 0 is \"Set up job\" and the last\n// is \"Complete job\"; the first failed step is where the error is. Without one,\n// the whole job log is fetched.\nconst failedSteps = $input\n  .all()\n  .map((item) => item.json)\n  .filter((job) => Number.isInteger(job.id) && job.id > 0)\n  .map((job) => {\n    const failedStep = (job.steps ?? []).find((step) => step.status === 'failure');\n    return {\n      jobId: job.id,\n      jobName: job.name ?? `job ${job.id}`,\n      jobUrl: job.html_url ?? '',\n      stepNumber: Number.isInteger(failedStep?.number) ? failedStep.number : null,\n      stepName: failedStep?.name ?? '',\n    };\n  });\n\nif (failedSteps.length === 0) {\n  return [{ json: { jobId: 0, stepNumber: null } }];\n}\nreturn failedSteps.map((failedStep) => ({ json: failedStep }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4192,
+        656
+      ],
+      "id": "21da3204-ab03-4b19-b446-5f4b29610bd0",
+      "name": "Pick failed steps"
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        },
+        "url": "={{ $('Read PR label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read PR label event').first().json.repositoryFullName }}/actions/jobs/{{ $json.jobId }}/logs{{ $json.stepNumber === null ? '' : '?step=' + $json.stepNumber }}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4432,
+        656
+      ],
+      "id": "71c00c6f-6b7f-4e4c-bdef-26241a3a8a96",
+      "name": "Get step log",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// A CI failure is posted as a rodnik review, so it counts as a review round and\n// rework reads it as the latest review. The marker lets the Claude review skip\n// these when it lists its own earlier reviews.\nconst gatePassed = $('Check review gate').first().json;\nconst ciStatus = $('Read CI status').first().json;\nconst failedSteps = $('Pick failed steps').all().map((item) => item.json);\nconst stepLogs = $input.all().map((item) => item.json);\n\nconst maximumLogLines = 120;\nconst maximumLogCharacters = 6000;\nconst timestampPrefix = /^\\d{4}-\\d{2}-\\d{2}T[0-9:.]+Z ?/;\n\nconst lastLinesOf = (rawLog) => {\n  const logLines = String(rawLog)\n    .split('\\n')\n    .map((logLine) => logLine.replace(timestampPrefix, ''))\n    .filter((logLine) => logLine.trim() !== '');\n  const tail = logLines.slice(-maximumLogLines).join('\\n');\n  return tail.slice(-maximumLogCharacters).replace(/`{4,}/g, '```');\n};\n\nconst failureSections = failedSteps\n  .map((failedStep, stepIndex) => {\n    if (!failedStep.jobId) {\n      return '';\n    }\n    const stepLog = stepLogs[stepIndex] ?? {};\n    const logTail = typeof stepLog.data === 'string' && !stepLog.error ? lastLinesOf(stepLog.data) : '';\n    const heading = failedStep.stepName ? `${failedStep.jobName} → ${failedStep.stepName}` : failedStep.jobName;\n    const logLink = failedStep.jobUrl ? `[Full log](${failedStep.jobUrl})\\n\\n` : '';\n    const logBlock = logTail ? `\\`\\`\\`\\`text\\n${logTail}\\n\\`\\`\\`\\`` : '_The log could not be fetched._';\n    return `### ${heading}\\n\\n${logLink}${logBlock}`;\n  })\n  .filter(Boolean);\n\nif (failureSections.length === 0) {\n  failureSections.push(\n    ciStatus.failedStatuses\n      .map((status) => `- **${status.context}**: ${status.description || 'failed'}${status.targetUrl ? ` ([details](${status.targetUrl}))` : ''}`)\n      .join('\\n') || '_No failed job could be found; check the commit status on Forgejo._',\n  );\n}\n\nconst reviewBody = [\n  '<!-- agent:ci-failure -->',\n  `**CI failed, round ${gatePassed.reviewRound} of ${gatePassed.maximumReviewRounds}: changes needed**`,\n  `Commit \\`${gatePassed.headSha.slice(0, 7)}\\`. Fix these failures; CI runs again after the push.`,\n  ...failureSections,\n].join('\\n\\n');\n\nreturn [{ json: { reviewBody, finalLabelNames: ciStatus.ciFailedLabelNames } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4672,
+        656
+      ],
+      "id": "1a25e754-2f52-400e-b643-f904c56cf8eb",
+      "name": "Build CI failure review"
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "method": "POST",
+        "url": "={{ $('Read PR label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read PR label event').first().json.repositoryFullName }}/pulls/{{ $('Read PR label event').first().json.pullRequestNumber }}/reviews",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ event: 'COMMENT', body: $json.reviewBody }) }}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4912,
+        656
+      ],
+      "id": "ba4a127b-bf5a-43bd-9fdd-1029d0c4f06a",
+      "name": "Post CI failure review",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "method": "PUT",
+        "url": "={{ $('Read PR label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read PR label event').first().json.repositoryFullName }}/issues/{{ $('Read PR label event').first().json.pullRequestNumber }}/labels",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: $('Build CI failure review').first().json.finalLabelNames }) }}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5152,
+        656
+      ],
+      "id": "d3ad0e86-eb4d-4d84-92dc-a2fee2e9f4bc",
+      "name": "Set agent:changes",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -558,7 +1022,7 @@
       "main": [
         [
           {
-            "node": "Build review request",
+            "node": "Confirm claim",
             "type": "main",
             "index": 0
           }
@@ -569,7 +1033,7 @@
       "main": [
         [
           {
-            "node": "Review rounds left?",
+            "node": "Run Claude: review",
             "type": "main",
             "index": 0
           }
@@ -657,7 +1121,7 @@
       "main": [
         [
           {
-            "node": "Run Claude: review",
+            "node": "Wait for CI to register",
             "type": "main",
             "index": 0
           }
@@ -683,6 +1147,219 @@
         [
           {
             "node": "Comment review failure on PR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm claim": {
+      "main": [
+        [
+          {
+            "node": "Review rounds left?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for CI to register": {
+      "main": [
+        [
+          {
+            "node": "Get CI status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get CI status": {
+      "main": [
+        [
+          {
+            "node": "Read CI status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read CI status": {
+      "main": [
+        [
+          {
+            "node": "CI failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CI failed?": {
+      "main": [
+        [
+          {
+            "node": "Get CI runs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "CI still running?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CI still running?": {
+      "main": [
+        [
+          {
+            "node": "Park at agent:ci",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build review request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Park at agent:ci": {
+      "main": [
+        [
+          {
+            "node": "Get CI status (recheck)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get CI status (recheck)": {
+      "main": [
+        [
+          {
+            "node": "CI finished meanwhile?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CI finished meanwhile?": {
+      "main": [
+        [
+          {
+            "node": "Requeue for review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Get CI runs": {
+      "main": [
+        [
+          {
+            "node": "Pick failed runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick failed runs": {
+      "main": [
+        [
+          {
+            "node": "Get run jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get run jobs": {
+      "main": [
+        [
+          {
+            "node": "Pick failed jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick failed jobs": {
+      "main": [
+        [
+          {
+            "node": "Get failed job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get failed job": {
+      "main": [
+        [
+          {
+            "node": "Pick failed steps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick failed steps": {
+      "main": [
+        [
+          {
+            "node": "Get step log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get step log": {
+      "main": [
+        [
+          {
+            "node": "Build CI failure review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build CI failure review": {
+      "main": [
+        [
+          {
+            "node": "Post CI failure review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post CI failure review": {
+      "main": [
+        [
+          {
+            "node": "Set agent:changes",
             "type": "main",
             "index": 0
           }

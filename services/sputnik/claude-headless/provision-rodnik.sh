@@ -7,8 +7,23 @@ readonly runner_user="rodnik"
 readonly n8n_public_key_path="${1:?usage: provision-rodnik.sh <path-to-n8n-public-key>}"
 readonly source_directory="$(cd "$(dirname "$0")" && pwd)"
 
+apt-get install --yes --no-install-recommends podman uidmap passt dbus-user-session systemd-container
+
+# /home is shared between space-needle's OS installs. If rodnik's home already
+# exists, recreate the account with its owner's IDs so the kennl key, Podman
+# secret and state in it stay usable.
 if ! id "$runner_user" >/dev/null 2>&1; then
-  useradd --system --create-home --shell /bin/bash "$runner_user"
+  if [[ -d "/home/$runner_user" ]]; then
+    existing_uid="$(stat -c %u "/home/$runner_user")"
+    existing_gid="$(stat -c %g "/home/$runner_user")"
+    getent passwd "$existing_uid" >/dev/null && { echo "UID $existing_uid is taken; resolve by hand" >&2; exit 1; }
+    getent group "$existing_gid" >/dev/null && { echo "GID $existing_gid is taken; resolve by hand" >&2; exit 1; }
+    groupadd --system --gid "$existing_gid" "$runner_user"
+    useradd --system --uid "$existing_uid" --gid "$existing_gid" --no-create-home \
+      --home-dir "/home/$runner_user" --shell /bin/bash "$runner_user"
+  else
+    useradd --system --create-home --shell /bin/bash "$runner_user"
+  fi
 fi
 
 readonly runner_home="$(getent passwd "$runner_user" | cut -d: -f6)"

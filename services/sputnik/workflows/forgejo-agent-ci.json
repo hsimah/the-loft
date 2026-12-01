@@ -26,7 +26,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Forgejo sends action_run_success and action_run_failure once per finished\n// workflow run. The run names the repository and the commit it ran on.\nconst forgejoApiBaseUrl = 'https://kennl.loft.hsimah.com/api/v1';\n\nconst runEvent = $input.first().json.body ?? {};\nconst workflowRun = runEvent.run ?? {};\nconst repositoryFullName = workflowRun.repository?.full_name ?? runEvent.repository?.full_name ?? '';\nconst commitSha = workflowRun.commit_sha ?? '';\n\nif (!repositoryFullName || !/^[0-9a-f]{40,64}$/.test(commitSha)) {\n  console.log(`Ignored run event: repository '${repositoryFullName}', commit '${commitSha}'`);\n  return [];\n}\n\nreturn [{ json: { forgejoApiBaseUrl, repositoryFullName, commitSha } }];\n"
+        "jsCode": "// Forgejo sends a workflow run Success or Failure event once per finished run.\n// The run names the repository and the commit it ran on.\nconst forgejoApiBaseUrl = 'https://kennl.loft.hsimah.com/api/v1';\n\nconst runEvent = $input.first().json.body ?? {};\nconst workflowRun = runEvent.run ?? {};\nconst repositoryFullName = workflowRun.repository?.full_name ?? runEvent.repository?.full_name ?? '';\nconst commitSha = workflowRun.commit_sha ?? '';\n\nif (!repositoryFullName || !/^[0-9a-f]{40,64}$/.test(commitSha)) {\n  console.log(`Ignored run event: repository '${repositoryFullName}', commit '${commitSha}'`);\n  return [];\n}\n\nreturn [{ json: { forgejoApiBaseUrl, repositoryFullName, commitSha } }];\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,

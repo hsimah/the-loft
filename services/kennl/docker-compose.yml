@@ -11,9 +11,10 @@
 services:
   forgejo:
     profiles: [forge]
-    # 15.x is the LTS line. Schema migrations are one-way: dump the database
-    # before changing this tag (docs/operations/upgrades.md).
-    image: data.forgejo.org/forgejo/forgejo:15.0.12-rootless
+    # Stable line, not LTS: 16+ has the Actions log API the coding agents read.
+    # Schema migrations are one-way: dump the database before changing this
+    # tag (docs/operations/upgrades.md).
+    image: data.forgejo.org/forgejo/forgejo:17.0.2-rootless
     container_name: forgejo
     restart: unless-stopped
     user: "1003:1003"

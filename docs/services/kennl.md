@@ -54,4 +54,4 @@ Compose checks every variable in the file on both hosts, so each `.env` keeps al
 
 ## Upgrades
 
-Forgejo migrates its schema on upgrade and cannot go back. Stay on the LTS line, dump first, and read the [upgrades](../operations/upgrades.md) runbook. Regenerate the runner config from the new runner image and diff it against `runner.yml`.
+Forgejo migrates its schema on upgrade and cannot go back. kennl follows the stable line, not LTS, because the coding agents need the Actions log API (16+). Dump first, and read the [upgrades](../operations/upgrades.md) runbook. Regenerate the runner config from the new runner image and diff it against `runner.yml`.

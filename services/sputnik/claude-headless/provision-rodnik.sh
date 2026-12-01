@@ -33,6 +33,8 @@ readonly runner_quadlet_directory="$runner_home/.config/containers/systemd"
 grep --quiet "^$runner_user:" /etc/subuid || usermod --add-subuids 200000-265535 "$runner_user"
 grep --quiet "^$runner_user:" /etc/subgid || usermod --add-subgids 200000-265535 "$runner_user"
 loginctl enable-linger "$runner_user"
+# Linger starts the user manager asynchronously; wait for /run/user/<uid>.
+systemctl start "user@$(id -u "$runner_user").service"
 
 install --directory --owner="$runner_user" --group="$runner_user" --mode=0700 \
   "$runner_home/.ssh" \

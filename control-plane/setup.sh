@@ -207,16 +207,18 @@ SSHD_CONFIG="/etc/ssh/sshd_config"
 if [[ -f "$SSHD_CONFIG" ]]; then
   SSHD_CHANGED=false
 
-  if grep -q "^AllowUsers adminhabl$" "$SSHD_CONFIG"; then
+  # adminhabl, plus any host-specific service logins (user@CIDR patterns).
+  ALLOW_USERS_LINE="AllowUsers adminhabl${SSH_EXTRA_ALLOW_USERS:+ ${SSH_EXTRA_ALLOW_USERS}}"
+  if grep -qxF "$ALLOW_USERS_LINE" "$SSHD_CONFIG"; then
     info "SSH AllowUsers already configured"
   elif grep -q "^AllowUsers" "$SSHD_CONFIG"; then
     # Replace any existing AllowUsers line
-    sed -i 's/^AllowUsers.*/AllowUsers adminhabl/' "$SSHD_CONFIG"
-    info "Updated AllowUsers to adminhabl in sshd_config"
+    sed -i "s|^AllowUsers.*|${ALLOW_USERS_LINE}|" "$SSHD_CONFIG"
+    info "Updated sshd_config: ${ALLOW_USERS_LINE}"
     SSHD_CHANGED=true
   else
-    echo "AllowUsers adminhabl" >> "$SSHD_CONFIG"
-    info "Added AllowUsers adminhabl to sshd_config"
+    echo "$ALLOW_USERS_LINE" >> "$SSHD_CONFIG"
+    info "Added to sshd_config: ${ALLOW_USERS_LINE}"
     SSHD_CHANGED=true
   fi
 
@@ -609,7 +611,7 @@ fi
 echo ""
 info "SSH config:"
 if grep -q "^AllowUsers adminhabl" /etc/ssh/sshd_config 2>/dev/null; then
-  echo "  AllowUsers: adminhabl"
+  echo "  $(grep -m1 "^AllowUsers" /etc/ssh/sshd_config)"
 else
   warn "  AllowUsers not configured"
 fi

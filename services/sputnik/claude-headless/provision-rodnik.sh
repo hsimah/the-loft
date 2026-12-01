@@ -40,6 +40,8 @@ install --directory --owner="$runner_user" --group="$runner_user" --mode=0700 \
   "$runner_home/workspaces" \
   "$runner_home/claude-state" \
   "$runner_build_directory" \
+  "$runner_home/.config" \
+  "$runner_home/.config/containers" \
   "$runner_quadlet_directory"
 
 install --owner="$runner_user" --group="$runner_user" --mode=0755 \

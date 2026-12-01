@@ -52,7 +52,6 @@ services:
       - FORGEJO__packages__ENABLED=true
     volumes:
       - /opt/kennl/forgejo/data:/var/lib/gitea
-      - /opt/kennl/forgejo/config:/etc/gitea
       - /etc/localtime:/etc/localtime:ro
     # HTTP only through Caddy on loft-proxy (kennl.loft.hsimah.com); SSH for git.
     ports:

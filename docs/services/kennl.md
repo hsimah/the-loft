@@ -6,8 +6,7 @@ Forgejo becomes the source of truth for repositories, issues and PRs. GitHub cop
 
 | Host | Path | Contents |
 |---|---|---|
-| space-needle | `/opt/kennl/forgejo/data` | Repositories, attachments, packages, SSH host keys |
-| space-needle | `/opt/kennl/forgejo/config` | `app.ini`, including generated secrets |
+| space-needle | `/opt/kennl/forgejo/data` | Repositories, attachments, packages, SSH host keys, and `custom/conf/app.ini` with generated secrets (the rootless image sets `GITEA_APP_INI` there) |
 | space-needle | `/opt/kennl/db` | Postgres |
 | helarctos | `/opt/kennl/runner` | Actions cache |
 

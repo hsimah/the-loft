@@ -244,10 +244,10 @@ assert_contains "$setup" "loft-backup-check" "setup.sh installs the weekly check
 assert_contains "$setup" "Persistent=true" "a missed night runs at next boot"
 assert_contains "$setup" "restic rclone" "setup.sh installs restic and rclone"
 # The jobs back up folders the host provisions and containers Compose names.
-assert_contains "$conf" "/opt/kennl/forgejo/config" "host.conf provisions Forgejo's config folder"
+assert_contains "$conf" "/opt/kennl/forgejo/data" "host.conf provisions Forgejo's data folder, which holds app.ini"
 assert_contains "$script" "MERCURIUS_DIR:=/mammoth/mercurius" "script default matches Mercurius's folder"
 assert_contains "$conf" "/mammoth/mercurius/silverbullet" "which host.conf provisions"
-assert_contains "$script" "FORGEJO_CONFIG_DIR:=/opt/kennl/forgejo/config" "script default matches Forgejo"
+assert_contains "$script" "FORGEJO_CONFIG_DIR:=/opt/kennl/forgejo/data/custom/conf" "script default matches GITEA_APP_INI in the rootless image"
 for name in paperless mercurius-db forgejo kennl-db; do
   grep -rq "container_name: ${name}$" "${ROOT}/services/mercurius" "${ROOT}/services/kennl" \
     && ok "Compose names container ${name}" || bad "Compose names container ${name}" "not found"

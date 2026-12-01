@@ -27,7 +27,7 @@ PATH="${PATH}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 : "${BACKUP_REQUIRE_ROOT:=1}"
 
 : "${MERCURIUS_DIR:=/mammoth/mercurius}"
-: "${FORGEJO_CONFIG_DIR:=/opt/kennl/forgejo/config}"
+: "${FORGEJO_CONFIG_DIR:=/opt/kennl/forgejo/data/custom/conf}"
 
 # Staging is plaintext on the root disk, removed after every run.
 STAGE_DIR="${BACKUP_STATE_DIR}/stage"

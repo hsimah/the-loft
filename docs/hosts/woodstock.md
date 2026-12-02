@@ -26,7 +26,7 @@ sudo speaker-test -D plughw:Audio,0 -c 2 -t wav -l 2   # with howlr stopped
 
 ## Desktop and display power
 
-lightdm autologs `rodnik` (video/input/audio only; no sudo/Docker) into i3, which runs `loft-dashboard`: Firefox ESR kiosk on `I3_DASHBOARD_URL` in a restart loop. `I3_DPI=125` ≈ 130% scale. onboard is the touch keyboard: auto-shown over AT-SPI when a text field takes focus, docked at the bottom and kept above fullscreen Firefox (settings in the i3 config). Config: [hosts/woodstock/i3](../../hosts/woodstock/i3).
+lightdm autologs `rodnik` (video/input/audio only; no sudo/Docker) into i3, which runs `loft-dashboard`: Firefox ESR kiosk on `I3_DASHBOARD_URL` in a restart loop. `I3_DPI=125` ≈ 130% scale. onboard is the touch keyboard: auto-shown over AT-SPI when a text field takes focus, docked at the bottom as an i3 dock, so Firefox is tiled borderless rather than fullscreened (settings in the i3 config). Config: [hosts/woodstock/i3](../../hosts/woodstock/i3).
 
 Bootstrap masks sleep, ignores the lid, removes auto-rotation and installs [loft-dashboard-power](../../control-plane/loft-dashboard-power.sh). It watches Snapserver's JSON-RPC over TCP (`192.168.86.28:1705`), seeding state from `Server.GetStatus` on connect and reconnecting if an hour of silence and a ping go unanswered, and wakes the screen when a stream in `I3_POWER_GROUPS` (Upstairs, Sun Room and All) plays, blanking after 600 s idle with nothing playing. Stream IDs come from Snapserver's `Server.GetStatus`; recheck them after changing MA groups.
 

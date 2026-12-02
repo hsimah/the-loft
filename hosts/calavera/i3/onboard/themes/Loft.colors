@@ -1,0 +1,26 @@
+<?xml version="1.0" ?>
+<!-- Colours for Loft.theme. Shift shows the accent when latched (one capital)
+     and when locked (caps lock, after a double tap). -->
+<color_scheme name="Loft" format="2.1">
+    <layer> <color element="background" rgb="#121212" opacity="1.0"/> </layer>
+
+    <key_group>
+        <color element="fill"   rgb="#4a4a4a" pressed="true"/>
+        <color element="fill"   rgb="#2b2b2b"/>
+        <color element="stroke" rgb="#2b2b2b"/>
+        <color element="label"  rgb="#f2f2f2"/>
+
+        <!-- Shift, Backspace, Space -->
+        <key_group>
+            <!-- State-specific entries first: an unqualified label matches every state. -->
+            <color element="fill"  rgb="#03a9f4" locked="true"/>
+            <color element="label" rgb="#ffffff" locked="true"/>
+            <color element="fill"  rgb="#0277bd" active="true"/>
+            <color element="label" rgb="#ffffff" active="true"/>
+            <color element="fill"  rgb="#3a3a3a" pressed="true"/>
+            <color element="fill"  rgb="#1f1f1f"/>
+            <color element="label" rgb="#bdbdbd"/>
+            LFSH, BKSP, SPCE
+        </key_group>
+    </key_group>
+</color_scheme>

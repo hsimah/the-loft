@@ -221,6 +221,17 @@ if [[ -f "${I3_SRC}/kitty.conf" ]]; then
   info "Deployed rodnik kitty config"
 fi
 
+# onboard layout and theme (selected by loft-keyboard). Merged into
+# onboard's user data dir without --delete, which also holds its learned words.
+if [[ -d "${I3_SRC}/onboard" ]]; then
+  install -d -o rodnik -g rodnik /home/rodnik/.local/share/onboard
+  rsync -r --chown=rodnik:rodnik --chmod=D755,F644 \
+    "${I3_SRC}/onboard/" /home/rodnik/.local/share/onboard/
+  info "Deployed rodnik onboard layout and theme"
+fi
+install -o root -g root -m 755 \
+  "${REPO_DIR}/control-plane/loft-keyboard.sh" /usr/local/bin/loft-keyboard
+
 # ── HiDPI scaling (Xft.dpi drives all pango/Xft fonts in the session) ─────
 I3_DPI="${I3_DPI:-96}"
 cat > /home/rodnik/.Xresources <<XRES

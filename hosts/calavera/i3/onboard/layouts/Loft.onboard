@@ -1,0 +1,50 @@
+<?xml version="1.0" ?>
+<!-- Loft dashboard keyboard: digits, letters, Shift, Backspace, Space.
+     Key geometry is in Loft.svg (rect ids match key ids). Shift and
+     Backspace use the stock templates from onboard's key_defs.xml. -->
+<keyboard id="Loft" format="3.2" section="user" summary="Loft dashboard keyboard">
+  <include file="key_defs.xml"/>
+  <box border="1.0" spacing="1.0" orientation="vertical">
+    <panel filename="Loft.svg">
+      <key group="alphanumeric" id="1" keycode="10"/>
+      <key group="alphanumeric" id="2" keycode="11"/>
+      <key group="alphanumeric" id="3" keycode="12"/>
+      <key group="alphanumeric" id="4" keycode="13"/>
+      <key group="alphanumeric" id="5" keycode="14"/>
+      <key group="alphanumeric" id="6" keycode="15"/>
+      <key group="alphanumeric" id="7" keycode="16"/>
+      <key group="alphanumeric" id="8" keycode="17"/>
+      <key group="alphanumeric" id="9" keycode="18"/>
+      <key group="alphanumeric" id="0" keycode="19"/>
+      <key group="alphanumeric" id="q" keycode="24"/>
+      <key group="alphanumeric" id="w" keycode="25"/>
+      <key group="alphanumeric" id="e" keycode="26"/>
+      <key group="alphanumeric" id="r" keycode="27"/>
+      <key group="alphanumeric" id="t" keycode="28"/>
+      <key group="alphanumeric" id="y" keycode="29"/>
+      <key group="alphanumeric" id="u" keycode="30"/>
+      <key group="alphanumeric" id="i" keycode="31"/>
+      <key group="alphanumeric" id="o" keycode="32"/>
+      <key group="alphanumeric" id="p" keycode="33"/>
+      <key group="alphanumeric" id="a" keycode="38"/>
+      <key group="alphanumeric" id="s" keycode="39"/>
+      <key group="alphanumeric" id="d" keycode="40"/>
+      <key group="alphanumeric" id="f" keycode="41"/>
+      <key group="alphanumeric" id="g" keycode="42"/>
+      <key group="alphanumeric" id="h" keycode="43"/>
+      <key group="alphanumeric" id="j" keycode="44"/>
+      <key group="alphanumeric" id="k" keycode="45"/>
+      <key group="alphanumeric" id="l" keycode="46"/>
+      <key group="alphanumeric" id="z" keycode="52"/>
+      <key group="alphanumeric" id="x" keycode="53"/>
+      <key group="alphanumeric" id="c" keycode="54"/>
+      <key group="alphanumeric" id="v" keycode="55"/>
+      <key group="alphanumeric" id="b" keycode="56"/>
+      <key group="alphanumeric" id="n" keycode="57"/>
+      <key group="alphanumeric" id="m" keycode="58"/>
+      <key group="bottomrow" id="LFSH"/>
+      <key group="bottomrow" id="BKSP"/>
+      <key group="bottomrow" id="SPCE"/>
+    </panel>
+  </box>
+</keyboard>

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Key geometry for Loft.onboard: 10 columns x 5 rows of 10-unit cells. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50">
+  <rect id="1" x="0" y="0" width="10" height="10"/>
+  <rect id="2" x="10" y="0" width="10" height="10"/>
+  <rect id="3" x="20" y="0" width="10" height="10"/>
+  <rect id="4" x="30" y="0" width="10" height="10"/>
+  <rect id="5" x="40" y="0" width="10" height="10"/>
+  <rect id="6" x="50" y="0" width="10" height="10"/>
+  <rect id="7" x="60" y="0" width="10" height="10"/>
+  <rect id="8" x="70" y="0" width="10" height="10"/>
+  <rect id="9" x="80" y="0" width="10" height="10"/>
+  <rect id="0" x="90" y="0" width="10" height="10"/>
+  <rect id="q" x="0" y="10" width="10" height="10"/>
+  <rect id="w" x="10" y="10" width="10" height="10"/>
+  <rect id="e" x="20" y="10" width="10" height="10"/>
+  <rect id="r" x="30" y="10" width="10" height="10"/>
+  <rect id="t" x="40" y="10" width="10" height="10"/>
+  <rect id="y" x="50" y="10" width="10" height="10"/>
+  <rect id="u" x="60" y="10" width="10" height="10"/>
+  <rect id="i" x="70" y="10" width="10" height="10"/>
+  <rect id="o" x="80" y="10" width="10" height="10"/>
+  <rect id="p" x="90" y="10" width="10" height="10"/>
+  <rect id="a" x="5" y="20" width="10" height="10"/>
+  <rect id="s" x="15" y="20" width="10" height="10"/>
+  <rect id="d" x="25" y="20" width="10" height="10"/>
+  <rect id="f" x="35" y="20" width="10" height="10"/>
+  <rect id="g" x="45" y="20" width="10" height="10"/>
+  <rect id="h" x="55" y="20" width="10" height="10"/>
+  <rect id="j" x="65" y="20" width="10" height="10"/>
+  <rect id="k" x="75" y="20" width="10" height="10"/>
+  <rect id="l" x="85" y="20" width="10" height="10"/>
+  <rect id="LFSH" x="0" y="30" width="15" height="10"/>
+  <rect id="z" x="15" y="30" width="10" height="10"/>
+  <rect id="x" x="25" y="30" width="10" height="10"/>
+  <rect id="c" x="35" y="30" width="10" height="10"/>
+  <rect id="v" x="45" y="30" width="10" height="10"/>
+  <rect id="b" x="55" y="30" width="10" height="10"/>
+  <rect id="n" x="65" y="30" width="10" height="10"/>
+  <rect id="m" x="75" y="30" width="10" height="10"/>
+  <rect id="BKSP" x="85" y="30" width="15" height="10"/>
+  <rect id="SPCE" x="20" y="40" width="60" height="10"/>
+</svg>

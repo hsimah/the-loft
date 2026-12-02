@@ -38,19 +38,9 @@ exec --no-startup-id unclutter --timeout 3
 # The Music Assistant dashboard itself (firefox --kiosk, URL from host.conf).
 exec --no-startup-id loft-dashboard
 
-# Touch keyboard: hidden until a text field takes focus (auto-show via AT-SPI),
-# docked to the bottom edge. i3 treats the docked keyboard as a dock and hides
-# docks behind fullscreen windows, so firefox is tiled instead (below). gsettings
-# runs first so the settings are in place before onboard reads them.
-exec --no-startup-id sh -c "\
-  gsettings set org.gnome.desktop.interface toolkit-accessibility true; \
-  gsettings set org.onboard start-minimized true; \
-  gsettings set org.onboard show-status-icon false; \
-  gsettings set org.onboard.auto-show enabled true; \
-  gsettings set org.onboard.window docking-enabled true; \
-  gsettings reset org.onboard.window force-to-top; \
-  gsettings set org.onboard.window.landscape dock-height 420; \
-  exec onboard"
+# Touch keyboard (onboard): auto-shown on text focus, docked to the bottom
+# edge. Settings, layout and theme: control-plane/loft-keyboard.sh.
+exec --no-startup-id loft-keyboard
 
 # firefox --kiosk fullscreens itself; undo that in i3 so the onboard dock can
 # show and firefox shrinks above it. As the only tiled window, borderless, it

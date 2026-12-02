@@ -9,7 +9,7 @@ Items needing live evidence or a decision. None of these are done unless stated.
 | Viking | Enable the memory cgroup (Fjord too): the firmware adds `cgroup_disable=memory` (not in `cmdline.txt`), so Compose memory limits are not enforced. Back up `/boot/firmware/cmdline.txt`, append `cgroup_enable=memory` to its single line, reboot, recheck `/proc/cmdline`. Until then Snoot logs `bad memory stats` for every container. Enroll a second admin. Verify Cloudflare edge HTTPS redirect and IPv6 denial probes |
 | Clog | Scheduled backups; capacity measurement on the Pi; account reset/recovery in the app |
 | Woodstock | Test Wi-Fi firmware recovery |
-| Lady Grey | Reserve `192.168.86.25` in the router with a fixed Wi-Fi MAC. Add it to Beszel (no status alert: it is not always on). Verify on the Surface Pro 4: SELinux denials, photo-frame dismissal, `mwifiex_pcie` stability. Set up the Pupshow user, album and key. Add a Capcom workspace in blanco and retire `KIOSK_DASHBOARD_URL` (only the unused `loft-dashboard` reads it) |
+| Lady Grey | Reserve `192.168.86.25` in the router with a fixed Wi-Fi MAC. Add it to Beszel (no status alert: it is not always on). Verify on the Surface Pro 4: SELinux denials, photo-frame dismissal, `mwifiex_pcie` stability. Set up the Pupshow user, album and key. |
 | Audiobookshelf | Verify Android, a second phone and cross-device progress sync |
 | Stellarr | Hardlink-safe imports need a shared-parent mount migration |
 | Bazarr | On a development build (`development-v1.6.3-beta.43-ls42`) because stable 1.6.2 has no fix for GHSA-2876-64fx-p4m9. Move to the stable `v1.6.3` tag when it ships, then delete the pre-beta backup `/opt/bazarr-1.6.2-*.tgz` |

@@ -17,7 +17,7 @@ sudo jq '.data.stable += {use_x_forwarded_for: true, trusted_proxies: ["172.16.0
 sudo docker start capcom
 ```
 
-Then onboard at `https://capcom.loft.hsimah.com` and create a non-admin user for each kiosk. If the browser shows `ERR_FAILED` after login, clear the site's data: a service worker cached from the 400s. USB radios (Zigbee, Z-Wave) need a `devices:` entry in Compose. Bluetooth uses the host's BlueZ through `/run/dbus`.
+Then onboard at `https://capcom.loft.hsimah.com` and create a non-admin user for each kiosk. If the browser shows `ERR_FAILED` after login, clear the site's data: a service worker cached from the 400s. USB radios (Zigbee, Z-Wave) need a `devices:` entry in Compose. Bluetooth is off: there are no Bluetooth devices, the integration is disabled in the UI, and space-needle's radio is blocked with `rfkill` (systemd restores the block at boot). To use it, install `bluez` on the host, `sudo rfkill unblock bluetooth`, then enable the integration; it reaches BlueZ through `/run/dbus`.
 
 ```bash
 sudo docker logs capcom --tail 50

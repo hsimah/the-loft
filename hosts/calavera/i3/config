@@ -47,8 +47,12 @@ exec --no-startup-id loft-keyboard
 # still fills the screen, and kiosk mode keeps the browser chrome hidden.
 # Firefox comes up focused in i3 but never sees a focus change, so it drops
 # keystrokes and sends no AT-SPI focus events (onboard never auto-shows). A
-# round trip through an empty workspace once it has settled fixes both.
-for_window [class="(?i)firefox"] fullscreen disable, border none, exec --no-startup-id sh -c "sleep 5; i3-msg -q workspace number 9; sleep 0.5; i3-msg -q workspace back_and_forth"
+# round trip through an empty workspace fixes both, but only once Firefox is
+# ready: a fixed delay after the map was sometimes too early. The rule fires when
+# the title becomes the Music Assistant page (i3 rechecks for_window on title
+# changes and runs each rule once per window).
+for_window [class="(?i)firefox"] fullscreen disable, border none
+for_window [class="(?i)firefox" title="^Music Assistant"] exec --no-startup-id sh -c "sleep 1; i3-msg -q workspace number 9; sleep 0.5; i3-msg -q workspace back_and_forth"
 
 # ── Keybindings (admin) ─────────────────────────────────────────────────────
 bindsym $mod+Return exec kitty

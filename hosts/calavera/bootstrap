@@ -230,6 +230,13 @@ export MOZ_USE_XINPUT2=1
 # Expose text fields over AT-SPI so onboard auto-shows on focus.
 export GNOME_ACCESSIBILITY=1
 
+# firefox --kiosk re-enters fullscreen whenever its window is reactivated, and
+# i3 hides docks (the onboard keyboard) behind fullscreen windows. Undo it on
+# every fullscreen event; the i3 config's for_window rule only covers the map.
+i3-msg -t subscribe -m '["window"]' |
+  jq --unbuffered -r 'select(.change == "fullscreen_mode" and .container.fullscreen_mode != 0 and (.container.window_properties.class // "" | test("firefox"; "i"))) | .container.window' |
+  while read -r _; do i3-msg -q '[class="(?i)firefox"] fullscreen disable'; done &
+
 # The MA frontend only auto-reconnects to its remembered server if its
 # one-shot connection probe succeeds on page load; otherwise it falls back to
 # a blank manual-entry screen with no retry. calavera's USB WiFi (Marvell

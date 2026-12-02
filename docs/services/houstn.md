@@ -16,7 +16,7 @@ The Fleet row shows CPU, memory and deployed commit per host from Glances. The c
 Both apps push to phones through [Capcom](capcom.md)'s Mobile App notify actions (`notify.mobile_app_judge_ito`); ntfy replaces this once deployed. If Capcom is down, no alerts arrive. Configured in each app's UI, not in Git:
 
 - **Uptime Kuma:** a Home Assistant notification, default-enabled on all monitors, to `https://capcom.loft.hsimah.com` with the `uptime-kuma` long-lived token (Hamish's profile → Security).
-- **Beszel:** a Shoutrrr URL, `generic://host.docker.internal:8123/api/webhook/<id>?disabletls=yes&template=json`, posting to the Capcom automation **Beszel alert** (webhook trigger, `local_only`; the id is in the automation). Alerts: disk above 85% for 10 min on space-needle, status on space-needle, helarctos and Viking. None on lady-grey, which is not always on.
+- **Beszel:** a Shoutrrr URL, `generic://host.docker.internal:8123/api/webhook/<id>?disabletls=yes&template=json`, posting to the Capcom automation **Beszel alert** (webhook trigger, `local_only`; the id is in the automation). The alerts' owner must have the Beszel `admin` role: since 0.19 the hub drops webhooks to private addresses for other users. Alerts: disk above 85% for 10 min on space-needle, status on space-needle, helarctos and Viking. None on lady-grey, which is not always on.
 
 Test the Beszel path on space-needle by POSTing `{"title":…,"message":…}` to `http://localhost:8123/api/webhook/<id>`: HA returns 200 for any id, so only the phone push proves it.
 

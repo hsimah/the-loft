@@ -159,6 +159,10 @@ fi
 # (which would trigger the first-run wizard under autologin). Falls back to
 # the shipped default if a host enables i3 without providing its own config.
 I3_SRC="${REPO_DIR}/hosts/${HOST_NAME}/i3"
+# install -d owns only the last path component; parents it creates are
+# root-owned. Create rodnik's XDG base dirs explicitly so dconf (gsettings,
+# onboard) can create ~/.config/dconf.
+install -d -o rodnik -g rodnik /home/rodnik/.config /home/rodnik/.local /home/rodnik/.local/share
 install -d -o rodnik -g rodnik /home/rodnik/.config/i3
 if [[ -f "${I3_SRC}/config" ]]; then
   install -o rodnik -g rodnik -m 644 "${I3_SRC}/config" /home/rodnik/.config/i3/config

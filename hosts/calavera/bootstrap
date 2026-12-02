@@ -154,6 +154,22 @@ if [[ -f /etc/default/grub ]] && grep -qE '\bsplash\b' /etc/default/grub; then
   info "Removed 'splash' from kernel cmdline (plymouth VT7 race)"
 fi
 
+# GRUB menu background, if this host ships one (8-bit RGB PNG at panel size).
+# Copied under /boot/grub so GRUB reads it from the boot partition.
+grub_bg_src="${REPO_DIR}/hosts/${HOST_NAME}/grub-background.png"
+if [[ -f "$grub_bg_src" && -d /boot/grub ]]; then
+  grub_bg=/boot/grub/loft-background.png
+  grub_bg_cfg=/etc/default/grub.d/90-loft-background.cfg
+  grub_bg_want="GRUB_BACKGROUND=\"${grub_bg}\""
+  if ! cmp -s "$grub_bg_src" "$grub_bg" || [[ "$(cat "$grub_bg_cfg" 2>/dev/null)" != "$grub_bg_want" ]]; then
+    install -o root -g root -m 644 "$grub_bg_src" "$grub_bg"
+    install -d -m 755 /etc/default/grub.d
+    printf '%s\n' "$grub_bg_want" > "$grub_bg_cfg"
+    update-grub > /dev/null 2>&1 || warn "update-grub failed; check: sudo update-grub"
+    info "Set GRUB background from ${grub_bg_src}"
+  fi
+fi
+
 # ── Deploy rodnik's i3 config + dashboard ─────────────────────────────────
 # Prefer this host's repo-managed i3 config over the stock /etc/i3/config
 # (which would trigger the first-run wizard under autologin). Falls back to

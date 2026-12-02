@@ -22,9 +22,12 @@ echo "lightdm shared/default-x-display-manager select lightdm" | debconf-set-sel
 # the desktop packages purged below, and autoremove would take them too.
 # onboard is the touch keyboard; at-spi2-core gives it the accessibility bus it
 # uses to auto-show on text focus; its Loft theme labels keys in Roboto.
+# loft-keyboard configures onboard with gsettings (libglib2.0-bin), including
+# GNOME's toolkit-accessibility key (gsettings-desktop-schemas).
 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
   xorg i3 lightdm kitty firefox-esr unclutter x11-xserver-utils dmenu \
   xprintidle feh alsa-utils onboard at-spi2-core \
+  libglib2.0-bin gsettings-desktop-schemas \
   fonts-dejavu-core fonts-noto-color-emoji fonts-roboto-unhinted > /dev/null
 
 # `apt-get purge` aborts the whole transaction on one unknown package name, so

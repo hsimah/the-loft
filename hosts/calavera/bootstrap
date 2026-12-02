@@ -20,9 +20,11 @@ echo "lightdm shared/default-x-display-manager select lightdm" | debconf-set-sel
 # dashboard runs on Firefox instead.) alsa-utils (amixer for loft-dac) and the
 # dashboard fonts are named explicitly: otherwise they are only dependencies of
 # the desktop packages purged below, and autoremove would take them too.
+# onboard is the touch keyboard; at-spi2-core gives it the accessibility bus it
+# uses to auto-show on text focus.
 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
   xorg i3 lightdm kitty firefox-esr unclutter x11-xserver-utils dmenu \
-  xprintidle feh alsa-utils \
+  xprintidle feh alsa-utils onboard at-spi2-core \
   fonts-dejavu-core fonts-noto-color-emoji > /dev/null
 
 # `apt-get purge` aborts the whole transaction on one unknown package name, so
@@ -221,6 +223,8 @@ PROFILE="\${HOME}/.local/share/loft-dashboard-firefox"
 # Firefox on X11 has no touch swipe-scroll / kinetic panning unless XInput2
 # touch events are enabled via this env var (no CLI flag exists for it).
 export MOZ_USE_XINPUT2=1
+# Expose text fields over AT-SPI so onboard auto-shows on focus.
+export GNOME_ACCESSIBILITY=1
 
 # The MA frontend only auto-reconnects to its remembered server if its
 # one-shot connection probe succeeds on page load; otherwise it falls back to

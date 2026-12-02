@@ -55,7 +55,10 @@ exec --no-startup-id sh -c "\
 # firefox --kiosk fullscreens itself; undo that in i3 so the onboard dock can
 # show and firefox shrinks above it. As the only tiled window, borderless, it
 # still fills the screen, and kiosk mode keeps the browser chrome hidden.
-for_window [class="(?i)firefox"] fullscreen disable, border none
+# Firefox comes up focused in i3 but never sees a focus change, so it drops
+# keystrokes and sends no AT-SPI focus events (onboard never auto-shows). A
+# round trip through an empty workspace once it has settled fixes both.
+for_window [class="(?i)firefox"] fullscreen disable, border none, exec --no-startup-id sh -c "sleep 5; i3-msg -q workspace number 9; sleep 0.5; i3-msg -q workspace back_and_forth"
 
 # ── Keybindings (admin) ─────────────────────────────────────────────────────
 bindsym $mod+Return exec kitty

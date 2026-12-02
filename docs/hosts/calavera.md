@@ -1,6 +1,6 @@
 # calavera
 
-Surface Pro 2, x86_64, Debian 13, 4 GB RAM, touchscreen and powered dock. LAN `192.168.86.35`. Downstairs Snapcast client and Music Assistant touch dashboard. [host.conf](../../hosts/calavera/host.conf) runs Howlr client, Snoot and Houstn metrics; [bootstrap](../../hosts/calavera/bootstrap) owns the desktop.
+Surface Pro 2, x86_64, Debian 13, 8 GB RAM, touchscreen and powered dock. LAN `192.168.86.35`. Downstairs Snapcast client and Music Assistant touch dashboard. [host.conf](../../hosts/calavera/host.conf) runs Howlr client, Snoot and Houstn metrics; [bootstrap](../../hosts/calavera/bootstrap) owns the desktop.
 
 ## Audio
 

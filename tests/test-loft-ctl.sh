@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-loft-ctl.sh — loft-ctl start/stop/rebuild must report failure when
+# test-loft-ctl.sh — loft-ctl start/stop/restart/rebuild must report failure when
 # docker compose fails (set -e is off inside functions called with ||).
 set -uo pipefail
 
@@ -62,6 +62,23 @@ export FAIL_ON=down
 run stop web
 assert_fails "$status" "stop exits non-zero when compose down fails"
 assert_absent "$out" "Stopped web." "stop does not claim success"
+
+# restart is stop then start; a failed stop skips the start.
+mock docker "echo \"\$*\" >> '$WORK/calls'; "'case " $* " in *" $FAIL_ON "*) echo "Address already in use" >&2; exit 1 ;; esac; exit 0'
+: > "$WORK/calls"
+FAIL_ON=none run restart web
+assert_eq "$status" 0 "restart succeeds when compose succeeds"
+assert_eq "$(grep -oE ' (down|up)( |$)' "$WORK/calls" | tr -d ' ' | paste -sd' ')" "down up" "restart runs down then up"
+assert_contains "$out" "Started web." "restart reports the start"
+
+: > "$WORK/calls"
+FAIL_ON=down run restart web
+assert_fails "$status" "restart exits non-zero when compose down fails"
+assert_absent "$(cat "$WORK/calls")" " up" "restart does not start after a failed stop"
+
+FAIL_ON=up run restart web
+assert_fails "$status" "restart exits non-zero when compose up fails"
+assert_absent "$out" "all operations succeeded" "restart summary does not claim success"
 
 # setup hands off to the repo's setup.sh (which elevates itself).
 printf 'echo "setup ran"\n' > "$LC/control-plane/setup.sh"

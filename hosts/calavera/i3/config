@@ -38,17 +38,10 @@ exec --no-startup-id unclutter --timeout 3
 # The Music Assistant dashboard itself (firefox --kiosk, URL from host.conf).
 exec --no-startup-id loft-dashboard
 
-# Touch keyboard (onboard): auto-shown on text focus along the bottom edge.
+# Touch keyboard (onboard): auto-shown on text focus along the bottom edge,
+# above the fullscreen kiosk as an override-redirect window i3 never manages.
 # Settings, layout and theme: control-plane/loft-keyboard.sh.
 exec --no-startup-id loft-keyboard
-
-# firefox --kiosk stays fullscreen. onboard floats over its bottom edge: i3
-# (4.24+) shows every floating window above a fullscreen one with
-# popup_during_fullscreen all, and no_focus keeps onboard from taking focus
-# from firefox each time it maps. onboard sets its own geometry (loft-keyboard).
-popup_during_fullscreen all
-no_focus [class="(?i)^onboard$"]
-for_window [class="(?i)^onboard$"] floating enable, sticky enable, border none
 
 # ── Keybindings (admin) ─────────────────────────────────────────────────────
 bindsym $mod+Return exec kitty

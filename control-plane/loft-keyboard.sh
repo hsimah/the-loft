@@ -21,11 +21,14 @@ gsettings set org.onboard.auto-show enabled true
 gsettings set org.onboard.auto-show tablet-mode-detection-enabled false
 gsettings set org.onboard.auto-show hide-on-key-press false
 
-# Floating over the bottom edge of the fullscreen dashboard (i3 config shows it
-# above fullscreen). Fixed in place: no move/resize handles, no repositioning
-# away from the focused field.
+# Floating over the bottom edge of the fullscreen dashboard. Undocked,
+# force-to-top makes the window override-redirect: i3 never manages it, so it
+# stays above fullscreen firefox and a tap never makes it the active window
+# (that deactivates firefox, and MA's search sheet closes after one key).
+# Fixed in place: no move/resize handles, no repositioning away from the
+# focused field.
 gsettings set org.onboard.window docking-enabled false
-gsettings reset org.onboard.window force-to-top
+gsettings set org.onboard.window force-to-top true
 gsettings set org.onboard.window window-handles ''
 gsettings set org.onboard.lockdown disable-touch-handles true
 gsettings set org.onboard.auto-show reposition-method-floating none

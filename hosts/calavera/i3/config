@@ -1,7 +1,7 @@
 # i3 config for calavera — Music Assistant touch dashboard.
 #
 # Deployed to /home/rodnik/.config/i3/config by setup.sh §11b. rodnik autologs
-# into this i3 session, which launches firefox fullscreen as a Music Assistant
+# into this i3 session, which launches firefox --kiosk as a Music Assistant
 # kiosk dashboard on the Surface Pro 2 touchscreen. It is also a usable admin
 # desktop: mod+Return drops to a kitty terminal, mod+d is a launcher.
 #
@@ -38,21 +38,17 @@ exec --no-startup-id unclutter --timeout 3
 # The Music Assistant dashboard itself (firefox --kiosk, URL from host.conf).
 exec --no-startup-id loft-dashboard
 
-# Touch keyboard (onboard): auto-shown on text focus, docked to the bottom
-# edge. Settings, layout and theme: control-plane/loft-keyboard.sh.
+# Touch keyboard (onboard): auto-shown on text focus along the bottom edge.
+# Settings, layout and theme: control-plane/loft-keyboard.sh.
 exec --no-startup-id loft-keyboard
 
-# firefox --kiosk fullscreens itself; undo that in i3 so the onboard dock can
-# show and firefox shrinks above it. As the only tiled window, borderless, it
-# still fills the screen, and kiosk mode keeps the browser chrome hidden.
-# Firefox comes up focused in i3 but never sees a focus change, so it drops
-# keystrokes and sends no AT-SPI focus events (onboard never auto-shows). A
-# round trip through an empty workspace fixes both, but only once Firefox is
-# ready: a fixed delay after the map was sometimes too early. The rule fires when
-# the title becomes the Music Assistant page (i3 rechecks for_window on title
-# changes and runs each rule once per window).
-for_window [class="(?i)firefox"] fullscreen disable, border none
-for_window [class="(?i)firefox" title="^Music Assistant"] exec --no-startup-id sh -c "sleep 1; i3-msg -q workspace number 9; sleep 0.5; i3-msg -q workspace back_and_forth"
+# firefox --kiosk stays fullscreen. onboard floats over its bottom edge: i3
+# (4.24+) shows every floating window above a fullscreen one with
+# popup_during_fullscreen all, and no_focus keeps onboard from taking focus
+# from firefox each time it maps. onboard sets its own geometry (loft-keyboard).
+popup_during_fullscreen all
+no_focus [class="(?i)^onboard$"]
+for_window [class="(?i)^onboard$"] floating enable, sticky enable, border none
 
 # ── Keybindings (admin) ─────────────────────────────────────────────────────
 bindsym $mod+Return exec kitty

@@ -8,20 +8,37 @@
 set -u
 
 data="${XDG_DATA_HOME:-$HOME/.local/share}/onboard"
+height=420
 
 # Firefox only reports focus over AT-SPI with toolkit accessibility on.
 gsettings set org.gnome.desktop.interface toolkit-accessibility true
 
-# Hidden until a text field takes focus; no tray icon.
+# Hidden until a text field takes focus; no tray icon. Auto-show is
+# unconditional: no tablet-mode gating, no pause after a hardware key press.
 gsettings set org.onboard start-minimized true
 gsettings set org.onboard show-status-icon false
 gsettings set org.onboard.auto-show enabled true
+gsettings set org.onboard.auto-show tablet-mode-detection-enabled false
+gsettings set org.onboard.auto-show hide-on-key-press false
 
-# Docked along the bottom edge. i3 hides docks behind fullscreen windows, so
-# loft-dashboard keeps firefox tiled.
-gsettings set org.onboard.window docking-enabled true
+# Floating over the bottom edge of the fullscreen dashboard (i3 config shows it
+# above fullscreen). Fixed in place: no move/resize handles, no repositioning
+# away from the focused field.
+gsettings set org.onboard.window docking-enabled false
 gsettings reset org.onboard.window force-to-top
-gsettings set org.onboard.window.landscape dock-height 420
+gsettings set org.onboard.window window-handles ''
+gsettings set org.onboard.lockdown disable-touch-handles true
+gsettings set org.onboard.auto-show reposition-method-floating none
+read -r width screen_h < <(xrandr --current |
+  sed -n 's/^Screen 0:.* current \([0-9]*\) x \([0-9]*\),.*/\1 \2/p')
+if [[ -n "${screen_h:-}" ]]; then
+  gsettings set org.onboard.window.landscape x 0
+  gsettings set org.onboard.window.landscape y "$(( screen_h - height ))"
+  gsettings set org.onboard.window.landscape width "$width"
+  gsettings set org.onboard.window.landscape height "$height"
+else
+  echo "loft-keyboard: no screen size from xrandr; keeping onboard geometry" >&2
+fi
 
 # Loft layout (digits, letters, Shift, Backspace, Space) and flat dark theme.
 # Theme tracking would swap the theme to follow the GTK theme.

@@ -1,0 +1,20 @@
+--- a/Onboard/AtspiStateTracker.py
++++ b/Onboard/AtspiStateTracker.py
+@@ -848,7 +848,16 @@
+                 self._focused_accessible.is_urlbar() and \
+                 accessible.get_role() == Atspi.Role.MENU_ITEM
+ 
+-            if not is_firefox_completion:
++            # The Loft: web comboboxes (aria-activedescendant) report the
++            # highlighted option as focused while DOM focus stays in the
++            # entry, e.g. Music Assistant search. Keep the entry active
++            # while the same app focuses a list or menu item.
++            is_active_descendant = \
++                accessible.get_pid() == self._focused_pid and \
++                accessible.get_role() in (Atspi.Role.LIST_ITEM,
++                                          Atspi.Role.MENU_ITEM)
++
++            if not is_firefox_completion and not is_active_descendant:
+                 active_accessible = None
+ 
+         self._set_active_accessible(active_accessible)

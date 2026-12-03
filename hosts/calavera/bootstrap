@@ -236,6 +236,20 @@ fi
 install -o root -g root -m 755 \
   "${REPO_DIR}/control-plane/loft-keyboard.sh" /usr/local/bin/loft-keyboard
 
+# onboard hides when focus leaves the text field, and Firefox reports a web
+# combobox's highlighted option (MA search) as focused after every keystroke.
+# The patch keeps the field active while the same app focuses a list or menu
+# item. A Debian onboard upgrade reverts it until setup runs again.
+onboard_patch="${REPO_DIR}/control-plane/onboard-active-descendant.patch"
+onboard_lib=/usr/lib/python3/dist-packages
+if git -C "$onboard_lib" apply -R --check "$onboard_patch" 2> /dev/null; then
+  info "onboard active-descendant patch already applied"
+elif git -C "$onboard_lib" apply "$onboard_patch"; then
+  info "Applied onboard active-descendant patch"
+else
+  warn "onboard active-descendant patch does not apply; the keyboard will hide after one key in MA search"
+fi
+
 # ── HiDPI scaling (Xft.dpi drives all pango/Xft fonts in the session) ─────
 I3_DPI="${I3_DPI:-96}"
 cat > /home/rodnik/.Xresources <<XRES

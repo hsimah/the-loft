@@ -271,6 +271,9 @@ user_pref("app.update.auto", false);
 // panel gets swipe-to-scroll (pairs with MOZ_USE_XINPUT2=1 in loft-dashboard).
 user_pref("dom.w3c_touch_events.enabled", 1);
 user_pref("apz.gtk.kinetic_scroll.enabled", true);
+// No service workers: a stuck one kept serving a months-old MA frontend from
+// the profile. Every start loads the server's current build.
+user_pref("dom.serviceWorkers.enabled", false);
 FFPREFS
 chown rodnik:rodnik "${FF_PROFILE}/user.js"
 
@@ -303,6 +306,11 @@ until curl --fail --silent --max-time 2 --output /dev/null "\${URL%%#*}"; do
 done
 
 while true; do
+  # Service workers are off in user.js; drop any old registrations and their
+  # Cache API storage while firefox is down. localStorage (ls/: MA's
+  # remembered server and UI settings) is kept.
+  rm -f "\${PROFILE}/serviceworker.txt"
+  rm -rf "\${PROFILE}"/storage/default/*/cache
   firefox-esr --kiosk --profile "\${PROFILE}" "\${URL}"
   sleep 2
 done

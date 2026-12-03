@@ -57,6 +57,6 @@ Viking runs production. Promote the same GitHub release artifact. See the [appli
 
 ## CI
 
-[validate.yml](.github/workflows/validate.yml) checks every Compose/override/profile combination, `bash -n` on scripts and manifests, JSON syntax, the regression tests in `tests/`, and local doc links (`control-plane/check-docs.sh`). Caddyfiles are validated with the real binary — the space-needle one against the `Dockerfile.caddy` build, since stock Caddy rejects its Cloudflare DNS directive.
+[validate.yml](.forgejo/workflows/validate.yml) runs on Forgejo Actions (kennl) and checks every Compose/override/profile combination, `bash -n` on scripts and manifests, the firewall units, JSON syntax, the regression tests in `tests/`, and local doc links (`control-plane/check-docs.sh`). nginx, php-fpm and Caddy configs are validated inside the pinned server images — the space-needle Caddyfile against the `Dockerfile.caddy` build, since stock Caddy rejects its Cloudflare DNS directive. Jobs have no Docker daemon or namespaces, so image builds and `nft --check` are not covered.
 
 Hosts declare intended public hostnames in `PUBLIC_HOSTNAMES`; `tests/test-caddy.sh` checks they are first-level, routed and resolved locally, and that nothing publicly routable is undeclared. That is repository intent — the tunnel's live hostname list is in Cloudflare and must be reconciled separately.

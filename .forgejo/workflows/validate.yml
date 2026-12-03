@@ -1,0 +1,189 @@
+# Forgejo Actions on kennl's runner (helarctos). Jobs run unprivileged with no
+# Docker daemon and no namespaces (docs/services/kennl.md#runner-isolation), so
+# nothing here builds images or runs containers: the snapclient image build
+# and the nft --check of the firewalls are not covered. Server configs are
+# validated inside the pinned server images as job containers; keep their tags
+# in step with the Compose files and services/mushr/Dockerfile.caddy.
+name: Validate
+on: push
+
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install test dependencies
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends \
+            jq rsync util-linux nftables systemd > /dev/null
+
+      - name: Syntax-check shell scripts and host.conf files
+        run: |
+          for f in loft-ctl bashrc.d control-plane/*.sh control-plane/hooks/* tests/*.sh tests/lib/*.sh services/*/*.sh services/*/*/*.sh hosts/*/bootstrap hosts/*/restore hosts/*/*.sh hosts/*/host.conf; do
+            [ -e "$f" ] || continue
+            echo "Checking $f..."
+            bash -n "$f"
+          done
+
+      - name: Verify firewall systemd units
+        run: |
+          systemd-analyze verify hosts/viking/hardening/loft-firewall.service
+          systemd-analyze verify hosts/helarctos/loft-kennl-egress.service
+
+      - name: Regression tests and documentation links
+        run: |
+          bash tests/run.sh
+          bash control-plane/check-docs.sh
+
+      - name: Validate JSON
+        run: find daemon.json services hosts -name '*.json' -print0 | xargs -0 -n1 jq empty
+
+  compose:
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE_VERSION: v5.8.1
+      COMPOSE_SHA256: cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359
+    steps:
+      - uses: actions/checkout@v4
+
+      # `config` only renders files and needs no daemon.
+      - name: Install Docker Compose
+        run: |
+          curl -fsSL -o /usr/local/bin/docker-compose \
+            "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-x86_64"
+          echo "${COMPOSE_SHA256}  /usr/local/bin/docker-compose" | sha256sum -c -
+          chmod 755 /usr/local/bin/docker-compose
+
+      - name: Create placeholder .env files
+        run: |
+          find . -name '.env.example' | while read -r f; do
+            cp "$f" "${f%.example}"
+          done
+
+      - name: Validate base docker-compose files
+        run: |
+          for f in $(find services/ -name 'docker-compose.yml'); do
+            echo "Validating $f..."
+            docker-compose -f "$f" config --quiet
+          done
+
+      - name: Validate compose profiles
+        run: |
+          check() { # file profiles...
+            local f="$1" p; shift
+            for p in "$@"; do
+              echo "Validating $f (profile: $p)..."
+              COMPOSE_PROFILES="$p" docker-compose -f "$f" config --quiet
+            done
+          }
+          check services/howlr/docker-compose.yml server client
+          check services/sputnik/docker-compose.yml chat agent gpu chat,agent
+          check services/kennl/docker-compose.yml forge runner
+          check services/houstn/docker-compose.yml hub metrics hub,metrics
+
+      - name: Validate Viking public tunnel profile
+        run: |
+          docker-compose -f services/mushr/docker-compose.yml \
+            -f hosts/viking/overrides/mushr/docker-compose.override.yml \
+            --profile public config --quiet
+
+      - name: Validate compose with overrides
+        run: |
+          for host_dir in hosts/*/; do
+            host=$(basename "$host_dir")
+            [[ -d "${host_dir}overrides" ]] || continue
+            for override_dir in "${host_dir}overrides"/*/; do
+              service=$(basename "$override_dir")
+              base="services/${service}/docker-compose.yml"
+              override="${override_dir}docker-compose.override.yml"
+              if [[ -f "$base" && -f "$override" ]]; then
+                echo "Validating ${base} + ${override} (host: ${host})..."
+                docker-compose -f "$base" -f "$override" config --quiet
+              fi
+            done
+          done
+
+  # Server configs, run as uid 1003 like the unprivileged containers. The job
+  # containers are Alpine: checkout needs node and git added first.
+  nginx:
+    runs-on: ubuntu-latest
+    container: nginx:1.30.7-alpine
+    defaults:
+      run:
+        shell: sh
+    steps:
+      - run: apk add --no-cache -q git nodejs su-exec
+      - uses: actions/checkout@v4
+      - name: Pawst nginx
+        run: |
+          cp services/pawst/nginx-unprivileged.conf /etc/nginx/nginx.conf
+          su-exec 1003:1003 nginx -t
+      - name: Clog nginx
+        run: |
+          cp services/clog/nginx.conf /etc/nginx/nginx.conf
+          cp services/clog/fastcgi.conf /etc/nginx/clog-fastcgi.conf
+          su-exec 1003:1003 nginx -t
+
+  php-fpm:
+    runs-on: ubuntu-latest
+    container: php:8.4.28-fpm-alpine
+    defaults:
+      run:
+        shell: sh
+    steps:
+      - run: apk add --no-cache -q git nodejs su-exec
+      - uses: actions/checkout@v4
+      - name: Clog php-fpm
+        env:
+          CLOG_DB: /var/lib/clog/clog.sqlite
+          CLOG_SESSION_PATH: /var/lib/clog/sessions
+          CLOG_ORIGIN: https://clog.hsimah.com
+        run: |
+          cp services/clog/php-fpm.conf /usr/local/etc/clog-fpm.conf
+          cp services/clog/php.ini /usr/local/etc/php/conf.d/zz-clog.ini
+          su-exec 1003:1003 php-fpm --test --fpm-config /usr/local/etc/clog-fpm.conf
+
+  caddy:
+    runs-on: ubuntu-latest
+    container: caddy:2.11.7-alpine
+    defaults:
+      run:
+        shell: sh
+    steps:
+      - run: apk add --no-cache -q git nodejs su-exec
+      - uses: actions/checkout@v4
+      - name: Host Caddyfiles
+        env:
+          XDG_DATA_HOME: /tmp/data
+          XDG_CONFIG_HOME: /tmp/config
+        run: |
+          for host in viking; do
+            cp "hosts/$host/overrides/mushr/Caddyfile" /etc/caddy/Caddyfile
+            su-exec 1003:1003 caddy validate --config /etc/caddy/Caddyfile
+          done
+
+  # space-needle's Caddyfile needs the Dockerfile.caddy build: stock Caddy
+  # rejects its caddy-dns/cloudflare directive. validate provisions modules, so
+  # the dummy token must be well formed (40 chars); nothing calls the API.
+  caddy-mushr:
+    runs-on: ubuntu-latest
+    container: caddy:2.11.7-builder
+    defaults:
+      run:
+        shell: sh
+    steps:
+      - run: apk add --no-cache -q git nodejs
+      - uses: actions/checkout@v4
+      - name: Build Caddy with the Cloudflare DNS module
+        run: |
+          v=$(sed -n 's/^ARG CADDY_DNS_CLOUDFLARE_VERSION=//p' services/mushr/Dockerfile.caddy)
+          xcaddy build --with "github.com/caddy-dns/cloudflare@${v}" --output /tmp/caddy
+      - name: space-needle Caddyfile
+        env:
+          LOFT_DOMAIN: loft.example.com
+          CLOUDFLARE_API_TOKEN: 0123456789abcdef0123456789abcdef01234567
+        run: |
+          cp services/mushr/Caddyfile /etc/caddy/Caddyfile
+          /tmp/caddy validate --config /etc/caddy/Caddyfile

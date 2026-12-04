@@ -32,6 +32,7 @@ cat > "$WORK/torrents.json" <<EOF
  {"hashString":"aaa","name":"Alpha.Remux","downloadDir":"/downloads/complete/radarr","totalSize":$((30*G)),"files":[{"length":$((30*G))}]},
  {"hashString":"bbb","name":"Bravo.Remux","downloadDir":"/downloads/complete/radarr","totalSize":$((25*G)),"files":[{"length":$((25*G))},{"length":100}]},
  {"hashString":"ccc","name":"Charlie.Pack","downloadDir":"/downloads/complete/radarr","totalSize":$((44*G)),"files":[{"length":$((22*G))},{"length":$((22*G))}]},
+  {"hashString":"zzz","name":"Alpha.1080p","downloadDir":"/downloads/complete/radarr","totalSize":$((8*G)),"files":[{"length":$((8*G))}]},
  {"hashString":"eee","name":"Echo","downloadDir":"/downloads/complete/radarr","totalSize":$((5*G)),"files":[{"length":$((5*G))}]}
 ]},"result":"success"}
 EOF
@@ -59,7 +60,7 @@ case "$url" in
   */api/v3/config/mediamanagement) echo "{\"recycleBin\":\"${MOCK_BIN_DIR:-}\"}" ;;
   */api/v3/movie) cat "$MOCK_DATA/movies.json" ;;
   */api/v3/movie/*) jq ".[] | select(.id == ${url##*/})" "$MOCK_DATA/movies.json" ;;
-  *history/movie\?movieId=1) echo "[{\"downloadId\":\"AAA\"},{\"downloadId\":\"AAA\"},{}]" ;;
+  *history/movie\?movieId=1) echo "[{\"downloadId\":\"AAA\"},{\"downloadId\":\"AAA\"},{\"downloadId\":\"ZZZ\"},{}]" ;;
   *history/movie\?movieId=3) echo "[{\"downloadId\":\"CCC\"}]" ;;
   *history/movie*) echo "[]" ;;
   */api/v3/moviefile/*) [[ "$method" == DELETE ]] && echo "${url##*/}" >> "$MOCK_LOG/deleted"; echo "{}" ;;
@@ -83,6 +84,7 @@ assert_contains "$out" "4 movies over 20 GB (dry run" "selects only oversized mo
 assert_absent "$out" "Echo" "leaves small movies out"
 assert_contains "$out" "history  Alpha (2001)" "matches by history download id"
 assert_contains "$out" "size     Bravo (2002)" "falls back to an exact size match"
+assert_contains "$out" "older grab kept: Alpha.1080p (8 GB)" "lists an older grab of the same movie"
 assert_contains "$out" "pack, left alone: Charlie.Pack" "leaves packs alone"
 assert_contains "$out" "none     Delta (2004)" "reports movies with no torrent"
 assert_contains "$out" "would free: 0.1 TB, 1 packs left for review" "totals the plan"
@@ -102,6 +104,7 @@ assert_contains "$removed" '"ids":["bbb"]' "removes the size-matched torrent"
 assert_contains "$removed" '"delete-local-data":true' "removes torrent data too"
 assert_absent "$removed" "ccc" "keeps the pack torrent"
 assert_absent "$removed" "eee" "keeps unrelated torrents"
+assert_absent "$removed" "zzz" "keeps the older grab"
 assert_contains "$out" "Delta (2004) is unmonitored" "warns about unmonitored movies"
 assert_contains "$out" "4 deleted, 0 failed" "reports the result"
 

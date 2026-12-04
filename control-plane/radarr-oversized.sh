@@ -6,10 +6,12 @@
 #
 #   control-plane/radarr-oversized.sh [--apply] [--limit N]
 #
-# Torrents are found by the grab's download id in Radarr's history, else by a
-# radarr torrent holding a file of the exact size. A torrent with more than one
-# file over 1 GiB (a pack) is left alone and reported. --limit N acts on only
-# the N largest movies, for a trial run.
+# The torrent removed is the one holding a file of the movie file's exact size:
+# among the grabs in Radarr's history, else any radarr torrent. Other grabs in
+# the history (usually a smaller release Radarr later upgraded from) are kept
+# and listed, for a manual import instead of a new download. A torrent with
+# more than one file over 1 GiB (a pack) is left alone and reported. --limit N
+# acts on only the N largest movies, for a trial run.
 #
 # Env: OVERSIZE_GB (20), RADARR_URL, RADARR_API_KEY (else read from
 # RADARR_CONFIG, with sudo if needed), TRANSMISSION_URL, TRANSMISSION_AUTH
@@ -83,13 +85,16 @@ while IFS= read -r m; do
   label="$(jq -r '"\(.title) (\(.year))"' <<< "$m")"
   hashes="$(radarr GET "history/movie?movieId=${id}" | jq -c '[.[] | .downloadId // empty | ascii_downcase] | unique')"
   match="$(jq -c --argjson h "$hashes" --argjson size "$size" '
-    [.[] | select(.hashString | IN($h[]))] as $byid
-    | (if ($byid | length) > 0 then {method: "history", t: $byid}
-       else {method: "size", t: [.[] | select((.downloadDir | test("radarr")) and any(.files[]; .length == $size))]}
+    def holds: any(.files[]; .length == $size);
+    [.[] | select(.hashString | IN($h[]))] as $grabs
+    | ($grabs | map(select(holds))) as $own
+    | (if ($own | length) > 0 then {method: "history", t: $own}
+       else {method: "size", t: [.[] | select((.downloadDir | test("radarr")) and holds)]}
        end)
+    | .kept = ($grabs - $own)
     | if (.t | length) == 0 then .method = "none" else . end
-    | .t |= map({hash: .hashString, name, totalSize,
-                 pack: ([.files[] | select(.length > 1073741824)] | length > 1)})' <<< "$torrents")"
+    | (.t, .kept) |= map({hash: .hashString, name, totalSize,
+                          pack: ([.files[] | select(.length > 1073741824)] | length > 1)})' <<< "$torrents")"
   printf '%7.1f GB  %-14s %-8s %s\n' "$(jq -n "$size / 1073741824")" \
     "$(jq -r .quality <<< "$m")" "$(jq -r .method <<< "$match")" "$label"
   ok=1
@@ -109,6 +114,7 @@ while IFS= read -r m; do
       warn "$label: torrent-remove: $res"; ok=0
     fi
   done < <(jq -c '.t[]' <<< "$match")
+  jq -r '.kept[] | "           older grab kept: \(.name) (\(.totalSize / 1073741824 | floor) GB)"' <<< "$match"
   if [[ $apply -eq 0 ]]; then
     freed=$((freed + size)); continue
   fi

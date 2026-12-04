@@ -2,8 +2,8 @@
 # dac.sh — keep a USB DAC awake and set its hardware volume.
 # Requires: root
 #
-# Installed by the kiosk bootstrap to /usr/local/bin/loft-dac and run by
-# loft-dac.service whenever udev sees the card (boot and replug). Config from
+# Run by
+# loft-dac.service (loft-ctl -s dac) whenever udev sees the card (boot and replug). Config from
 # /etc/default/loft-dac: AUDIO_CARD (ALSA card name, e.g. "Audio"),
 # AUDIO_CONTROL (mixer control, e.g. "PCM"), AUDIO_VOLUME (e.g. "80%").
 #

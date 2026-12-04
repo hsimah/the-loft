@@ -9,7 +9,7 @@ User=rodnik
 Environment=DISPLAY=:0
 Environment=XAUTHORITY=/home/rodnik/.Xauthority
 EnvironmentFile=-/etc/default/loft-dashboard-power
-ExecStart=/usr/local/bin/loft-dashboard-power
+ExecStart=/srv/the-loft/loft-ctl -s dashboard-power
 Restart=on-failure
 RestartSec=5
 

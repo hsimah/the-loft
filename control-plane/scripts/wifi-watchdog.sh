@@ -3,7 +3,7 @@
 # Requires: root
 # Optionally reloads the driver module.
 #
-# Installed by setup.sh to /usr/local/bin/loft-wifi-watchdog, invoked by
+# Run by cron as loft-ctl -s wifi-watchdog via
 # /etc/cron.d/loft-wifi-watchdog, config sourced from /etc/default/loft-wifi-watchdog
 # (WIFI_IFACE, WIFI_DHCP_UNIT, WIFI_FW_RECOVERY, WIFI_FW_MODULE — all from
 # host.conf).

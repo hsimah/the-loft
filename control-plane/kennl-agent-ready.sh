@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # kennl-agent-ready.sh — make Forgejo repositories ready for the rodnik coding
-# runner (docs/automation/coding-agents.md): copy the label set from a source
-# repository, creating missing labels and correcting colour, description and
-# exclusivity on existing ones, and give the agent account write access.
+# runner (docs/automation/coding-agents.md): copy the agent:* labels from a
+# source repository, creating missing labels and correcting colour, description
+# and exclusivity on existing ones, and give the agent account write access.
 # Labels only in the target are left alone. Safe to re-run.
 #
 #   control-plane/kennl-agent-ready.sh [--dry-run] (--all | OWNER/REPO...)
@@ -58,8 +58,9 @@ paged() { # path [jq filter for the array in each page] → one JSON array
 # Forgejo returns colours without '#'; compare them that way, lower case.
 norm='{name, color: (.color | ltrimstr("#") | ascii_downcase), description: (.description // ""), exclusive: (.exclusive // false)}'
 
-source_labels="$(paged "repos/${SOURCE}/labels" "[.[] | ${norm}]")"
-[[ "$(jq length <<< "$source_labels")" -gt 0 ]] || die "${SOURCE} has no labels"
+# Filter after paging: paged() stops at the first page shorter than 50.
+source_labels="$(paged "repos/${SOURCE}/labels" "[.[] | ${norm}]" | jq -c 'map(select(.name | startswith("agent:")))')"
+[[ "$(jq length <<< "$source_labels")" -gt 0 ]] || die "${SOURCE} has no agent:* labels"
 
 if $all; then
   repos_json="$(paged repos/search '[.data[] | select((.mirror or .archived) | not) | .full_name]')"

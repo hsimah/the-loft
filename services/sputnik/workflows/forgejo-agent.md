@@ -30,10 +30,10 @@ A PR stays at `agent:ci` while the runner is down or a job never finishes. Remov
 
 ## Setup
 
-1. Create the eight `agent:*` labels above at organisation level; a claim fails if its label is missing.
+1. Give each repository the eight `agent:*` labels above with [kennl-agent-ready.sh](../../../control-plane/kennl-agent-ready.sh) ([repositories](../../../docs/automation/coding-agents.md#repositories)); a claim fails if its label is missing.
 2. Credentials in n8n, before importing (the exports name them but hold no secrets):
    - `Forgejo webhook (inbound)`: Header Auth that the webhook triggers check. Its value goes in each Forgejo webhook's Authorization header.
    - `Forgejo credential (rodnik)`: Header Auth carrying `rodnik`'s Forgejo API token.
    - `SSH Private Key account`: `rodnik@space-needle` with the private half of [n8n_rodnik_ed25519.pub](../claude-headless/n8n_rodnik_ed25519.pub).
 3. Import each file (⋯ → Import from File), reselect the credentials on the nodes, then publish.
-4. In Forgejo, add a webhook per workflow pointing at its production URL (`https://n8n.loft.hsimah.com/webhook/<path>`), with the Authorization header from step 2, for the custom event **Issue Label** (coding), **Pull Request Label** (review and rework) or **Workflow run events: Success** and **Failure** (ci; not the deprecated action run events). Forgejo refuses private addresses by default, so its `app.ini` `[webhook] ALLOWED_HOST_LIST` must admit n8n.
+4. In Forgejo, add a system webhook (Site Administration → Webhooks) per workflow pointing at its production URL (`https://n8n.loft.hsimah.com/webhook/<path>`), with the Authorization header from step 2, for the custom event **Issue Label** (coding), **Pull Request Label** (review and rework) or **Workflow run events: Success** and **Failure** (ci; not the deprecated action run events). Forgejo refuses private addresses by default, so its `app.ini` `[webhook] ALLOWED_HOST_LIST` must admit n8n.

@@ -4,7 +4,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SCRIPT="${ROOT}/control-plane/paperless-tag-to-correspondent.sh"
+SCRIPT="${ROOT}/control-plane/scripts/paperless-tag-to-correspondent.sh"
 source "${ROOT}/tests/lib/assert.sh"
 require jq
 

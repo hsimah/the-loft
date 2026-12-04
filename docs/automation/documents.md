@@ -31,7 +31,7 @@ Paperless 3.3's AI does not fill custom fields and takes no custom prompts. Due 
 Every document goes to Paperless, not into wiki attachments: the wiki holds notes and links, and SilverBullet does not index text inside images or PDFs.
 
 1. **Phone**: no scanner; photograph paper and upload through the web UI or a Paperless mobile app (over Tailscale off-LAN), or print to the [Paperless printer](../services/mercurius.md#printer) from any app.
-2. **OneDrive remainder**: retarget [onedrive-pull.sh](../../control-plane/onedrive-pull.sh) at a vault staging directory, then triage: documents to Paperless, everything else to general files. OneDrive is paid until May 2027.
+2. **OneDrive remainder**: retarget [onedrive-pull.sh](../../control-plane/scripts/onedrive-pull.sh) at a vault staging directory, then triage: documents to Paperless, everything else to general files. OneDrive is paid until May 2027.
 3. **Email**: forward to the vault address ([intake](intake.md)).
 
 ## Scanning, OCR and re-checking

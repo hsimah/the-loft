@@ -6,7 +6,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SCRIPT="${ROOT}/control-plane/loft-backup.sh"
+SCRIPT="${ROOT}/control-plane/scripts/backup.sh"
 source "${ROOT}/tests/lib/assert.sh"
 
 WORK="$(mktemp -d)"

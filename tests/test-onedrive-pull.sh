@@ -5,7 +5,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SCRIPT="${ROOT}/control-plane/onedrive-pull.sh"
+SCRIPT="${ROOT}/control-plane/scripts/onedrive-pull.sh"
 source "${ROOT}/tests/lib/assert.sh"
 
 # ── Fixture ──────────────────────────────────────────────────────────────────

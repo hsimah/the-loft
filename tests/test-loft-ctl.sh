@@ -89,4 +89,42 @@ run setup web
 assert_fails "$status" "setup rejects arguments"
 assert_absent "$out" "setup ran" "rejected setup does not provision"
 
+
+# -s runs a script listed in SCRIPTS: arguments unchanged, exit code returned,
+# no service parsing or dmz-ready gate.
+mkdir -p "$LC/control-plane/scripts"
+printf 'SCRIPTS=(echoer rooted)\nPRODUCTION_ROLE=true\n' >> "$LC/hosts/test-host/host.conf"
+printf '#!/usr/bin/env bash\n# echoer.sh — echo the arguments\nprintf "args:%%s\\n" "$*"\nexit "${EXIT:-0}"\n' > "$LC/control-plane/scripts/echoer.sh"
+printf '#!/usr/bin/env bash\n# rooted.sh — needs root\n# Requires: root\necho "rooted ran"\n' > "$LC/control-plane/scripts/rooted.sh"
+printf '#!/usr/bin/env bash\n# other.sh — not on this host\necho "other ran"\n' > "$LC/control-plane/scripts/other.sh"
+
+run -s echoer a "b c" --flag --help
+assert_eq "$status" 0 "-s runs a listed script despite the dmz-ready gate"
+assert_contains "$out" "args:a b c --flag --help" "-s passes arguments through (including --help)"
+EXIT=7 run --script echoer
+assert_eq "$status" 7 "--script returns the script's exit code"
+
+run -s
+assert_eq "$status" 0 "-s lists scripts"
+assert_contains "$out" "echoer" "list names a script"
+assert_contains "$out" "echo the arguments" "list shows the header description"
+assert_absent "$out" "other" "list omits scripts not in SCRIPTS"
+
+run -s other
+assert_fails "$status" "-s refuses a script not in this host's SCRIPTS"
+assert_absent "$out" "other ran" "refused script does not run"
+assert_contains "$out" "echoer" "refusal lists available scripts"
+run -s nope
+assert_fails "$status" "-s refuses an unknown script"
+assert_contains "$out" "Available scripts" "unknown script gets the list"
+
+# Root scripts elevate with sudo when the caller is not root.
+mock sudo 'echo "sudo: $*"; exit 0'
+if [[ $EUID -ne 0 ]]; then
+  run -s rooted x
+  assert_contains "$out" "sudo: bash $LC/control-plane/scripts/rooted.sh x" "root script elevates with sudo"
+  run -s echoer
+  assert_absent "$out" "sudo:" "non-root script does not elevate"
+fi
+
 finish

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# media-inventory.sh — read-only snapshot of downloaded media on space-needle,
-# for working out duplicates, oversized movies and download/library copies
+# media-inventory.sh — read-only snapshot of downloaded media on space-needle
+# For working out duplicates, oversized movies and download/library copies
 # that could be hardlinks. Changes nothing: it walks the files and reads the
 # Lidarr and Transmission APIs, then writes everything to OUT_DIR and a tarball
 # to copy back for analysis.
 #
-#   control-plane/media-inventory.sh
+#   control-plane/scripts/media-inventory.sh
 #
 # Outputs (OUT_DIR, default ~/media-inventory-<date>):
 #   files.tsv               inode, nlink, size, mtime, path for every file under

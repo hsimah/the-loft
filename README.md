@@ -42,7 +42,7 @@ hosts/<hostname>/bootstrap          # Optional host-specific provisioning, sourc
 hosts/<hostname>/i3/...             # Optional i3 desktop config (when I3_ENABLED)
 services/<name>/docker-compose.yml  # Shared service definition
 services/<name>/.env.example        # Secret template
-control-plane/                      # Shared scripts
+control-plane/                      # Shared scripts; scripts/ holds host scripts run by `loft-ctl -s`
 tailnet/policy.json                 # Tailscale admin console policy (applied by hand)
 docs/automation/                    # Proposed household AI services (planning notes)
 bashrc.d inputrc.d nanorc.d tmux.d  # Dotfiles installed for adminhabl

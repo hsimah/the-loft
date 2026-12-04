@@ -1,9 +1,9 @@
 # media-inventory.sh
 
-[media-inventory.sh](../../control-plane/media-inventory.sh) takes a read-only snapshot of space-needle's downloaded media. Use it to find duplicate or incomplete albums, movies over 20 GB, and download/library copies that could be hardlinks. Run it on the host as `adminhabl` from `/srv/the-loft`, then copy the tarball back for analysis.
+[media-inventory.sh](../../control-plane/scripts/media-inventory.sh) takes a read-only snapshot of space-needle's downloaded media. Use it to find duplicate or incomplete albums, movies over 20 GB, and download/library copies that could be hardlinks. Run it on the host as `adminhabl` from `/srv/the-loft`, then copy the tarball back for analysis.
 
 ```bash
-control-plane/media-inventory.sh
+control-plane/scripts/media-inventory.sh
 scp space-needle:media-inventory-<date>.tar.gz .
 ```
 

@@ -13,6 +13,7 @@
 | `setup` | [Provision this host](setup.md); elevates with sudo; no arguments |
 | `deploy clog [--plan] [version]` | Latest or given [Clog](../services/clog.md#deploy-and-update) release on Viking |
 | `deploy pawst <site> [tag]` | Latest or given [Pawst](../services/pawst.md#deploy-and-roll-back) release on Viking |
+| `-s [name [args...]]` | Run a [host script](#host-scripts); no name lists this host's scripts |
 
 `--all` means this host's manifest, not the fleet. There is no `reload`; use the app's own (e.g. Caddy in [Mushr](../services/mushr.md)).
 
@@ -21,4 +22,15 @@
 - A failed pull or build stops the rebuild and leaves the group running.
 - Removing a service from `SERVICES` doesn't stop it; stop it first.
 - On Viking, start/restart/rebuild/update require `/etc/loft/dmz-ready`. Precise production rollouts use merged Compose directly; see the [application platform](../operations/application-platform.md#adding-an-application).
-- Run as `adminhabl` (in the Docker group). Only `setup` and `deploy` escalate with sudo.
+- Run as `adminhabl` (in the Docker group). Only `setup`, `deploy` and `-s` scripts marked `# Requires: root` escalate with sudo.
+
+## Host scripts
+
+`loft-ctl -s|--script <name> [args...]` runs [control-plane/scripts/](../../control-plane/scripts)`<name>.sh` with the arguments unchanged and returns its exit code (`--help` reaches the script). Only names in the host's `SCRIPTS` array in host.conf run; anything else is refused with the host's list. Service parsing and the dmz-ready gate do not apply. `loft-ctl -s` with no name lists the host's scripts; the alias completes names.
+
+Header format, read by the list and the elevation check:
+
+- Line 2: `# <name>.sh — <one-line description>`.
+- Optional `# Requires: root` within the first 20 lines: when the caller is not root, `-s` elevates with sudo, as `deploy` does.
+
+Cron, systemd and bootstraps still run the copies installed in `/usr/local/bin`, installed from these paths by setup and the bootstraps.

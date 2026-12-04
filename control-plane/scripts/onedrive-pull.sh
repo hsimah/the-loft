@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# onedrive-pull.sh — incrementally mirror a OneDrive folder into a local
-# staging directory with rclone, safe to run every few minutes from cron.
+# onedrive-pull.sh — incrementally mirror a OneDrive folder into local staging
+# Requires: root
+# Uses rclone; safe to run every few minutes from cron.
 #
 # Installed by setup.sh to /usr/local/bin/loft-onedrive-pull and invoked by
 # /etc/cron.d/loft-onedrive-pull. Configuration is sourced from

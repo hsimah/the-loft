@@ -37,6 +37,6 @@ Start with the [fleet overview](../README.md). Exact images, ports and mounts li
 - [Upgrades and backups](operations/upgrades.md)
 - [Off-site backups](operations/backups.md) — restic to Google Drive; built, shelved
 - [loft-ctl](scripts/loft-ctl.md) and [loft-ctl setup](scripts/setup.md), [health helpers](scripts/common-sh.md)
-- [Release puller](scripts/deploy-pull.md), [GitHub App tokens](scripts/github-app-token.md), [image update check](scripts/image-updates.md), [media inventory](scripts/media-inventory.md)
+- [Release puller](scripts/deploy-pull.md), [GitHub App tokens](scripts/github-app-token.md), [image update check](scripts/image-updates.md), [media inventory](scripts/media-inventory.md), [oversized movies](scripts/radarr-oversized.md)
 - [Open work](../plans/maintenance.md)
 - [Automation plans](automation/README.md) — household AI services: plans and open work

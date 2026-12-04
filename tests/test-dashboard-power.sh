@@ -25,7 +25,7 @@ for c in xset xprintidle; do
 done
 
 LOFT_POWER_GROUPS=" syncgroup28jexljs , syncgroupzewbtz9n,"
-source "${ROOT}/control-plane/loft-dashboard-power.sh"
+source "${ROOT}/control-plane/scripts/dashboard-power.sh"
 
 display() { # monitor-state idle-ms
   echo "$1" > "$MON"

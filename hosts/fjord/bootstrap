@@ -35,7 +35,7 @@ systemctl restart bluealsa.service || warn "bluealsa failed; check: journalctl -
 
 rm -f /etc/cron.d/loft-bt-speaker /etc/default/loft-bt-speaker
 if [[ -n "${BT_SPEAKER_MAC:-}" ]]; then
-  install -o root -g root -m 755 "${REPO_DIR}/control-plane/loft-bt-speaker.sh" /usr/local/bin/loft-bt-speaker
+  install -o root -g root -m 755 "${REPO_DIR}/control-plane/scripts/bt-speaker.sh" /usr/local/bin/loft-bt-speaker
   cat > /etc/default/loft-bt-speaker <<EOF
 export BT_SPEAKER_MAC="${BT_SPEAKER_MAC}"
 EOF

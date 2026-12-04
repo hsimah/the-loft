@@ -461,7 +461,7 @@ info "Configuring cron jobs..."
 # Harmless on hosts without the interface (short-circuits on the first check).
 # WIFI_FW_RECOVERY opts a host into an extra recovery step (driver module
 # reload) for USB WiFi chips whose firmware can crash independently of the
-# DHCP lease — see control-plane/loft-wifi-watchdog.sh and calavera's
+# DHCP lease — see control-plane/scripts/wifi-watchdog.sh and calavera's
 # host.conf for the mwifiex/Marvell case this was added for. WIFI_FW_MODULE
 # must name the exact module to reload (e.g. mwifiex_usb) — sysfs-based
 # discovery proved unreliable, so this is a required, explicit per-host value.
@@ -471,7 +471,7 @@ WIFI_WATCHDOG_MINUTES="${WIFI_WATCHDOG_MINUTES:-5}"
 WIFI_FW_RECOVERY="${WIFI_FW_RECOVERY:-false}"
 WIFI_FW_MODULE="${WIFI_FW_MODULE:-}"
 install -o root -g root -m 755 \
-  "${REPO_DIR}/control-plane/loft-wifi-watchdog.sh" /usr/local/bin/loft-wifi-watchdog
+  "${REPO_DIR}/control-plane/scripts/wifi-watchdog.sh" /usr/local/bin/loft-wifi-watchdog
 cat > /etc/default/loft-wifi-watchdog <<EOF
 export WIFI_IFACE="${WIFI_IFACE}"
 export WIFI_DHCP_UNIT="${WIFI_DHCP_UNIT}"
@@ -498,7 +498,7 @@ if [[ "${ONEDRIVE_PULL_ENABLED:-false}" == "true" ]]; then
     exit 1
   fi
   install -o root -g root -m 755 \
-    "${REPO_DIR}/control-plane/onedrive-pull.sh" /usr/local/bin/loft-onedrive-pull
+    "${REPO_DIR}/control-plane/scripts/onedrive-pull.sh" /usr/local/bin/loft-onedrive-pull
   install -o root -g root -m 600 /dev/null /etc/default/loft-onedrive-pull
   cat > /etc/default/loft-onedrive-pull <<EOF
 export ONEDRIVE_PULL_REMOTE="${ONEDRIVE_PULL_REMOTE}"
@@ -530,7 +530,7 @@ if [[ "${BACKUP_ENABLED:-false}" == "true" ]]; then
     exit 1
   fi
   install -o root -g root -m 755 \
-    "${REPO_DIR}/control-plane/loft-backup.sh" /usr/local/bin/loft-backup
+    "${REPO_DIR}/control-plane/scripts/backup.sh" /usr/local/bin/loft-backup
   install -d -m 700 /etc/loft/restic
   install -o root -g root -m 600 /dev/null /etc/default/loft-backup
   cat > /etc/default/loft-backup <<EOF

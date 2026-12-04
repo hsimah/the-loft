@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# loft-backup.sh — encrypted off-site backups: restic to Google Drive through rclone.
+# backup.sh — encrypted off-site backups: restic to Google Drive through rclone.
+# Requires: root
 #
 #   loft-backup init               # create the restic repository (once)
 #   loft-backup backup [job...]    # nightly; default: every job in BACKUP_JOBS

@@ -10,7 +10,7 @@ OneDrive is being emptied and then cancelled (paid until May 2027): photos into 
 
 ## Puller
 
-[onedrive-pull.sh](../../control-plane/onedrive-pull.sh) wraps `rclone copy` on a cron (rsync cannot reach OneDrive; the transport is the Graph API). `copy`, never `sync`: sync propagates remote deletions, so a mistyped remote path would delete staging.
+[onedrive-pull.sh](../../control-plane/scripts/onedrive-pull.sh) wraps `rclone copy` on a cron (rsync cannot reach OneDrive; the transport is the Graph API). `copy`, never `sync`: sync propagates remote deletions, so a mistyped remote path would delete staging.
 
 To run a fetch:
 

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# paperless-tag-to-correspondent.sh — give every Paperless document that
-# carries any of the tags, and has no correspondent yet, the named
+# paperless-tag-to-correspondent.sh — set a Paperless correspondent on tagged documents that have none
+# Documents carrying any of the tags and no correspondent yet get the named
 # correspondent. For the tidy-up after a bulk import, where folder names arrive
 # as tags (docs/services/mercurius.md#bulk-import). The tags and the
 # correspondent must already exist; the tags are left in place.
 #
-#   control-plane/paperless-tag-to-correspondent.sh [--dry-run] CORRESPONDENT [TAG...]
+#   control-plane/scripts/paperless-tag-to-correspondent.sh [--dry-run] CORRESPONDENT [TAG...]
 #
 # TAG defaults to CORRESPONDENT. The API token (Profile → API Auth Token) comes
 # from PAPERLESS_TOKEN or a prompt; PAPERLESS_URL overrides the address.

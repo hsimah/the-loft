@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# loft-bt-speaker.sh — reconnect a paired Bluetooth speaker.
+# bt-speaker.sh — reconnect a paired Bluetooth speaker.
+# Requires: root
 #
 # Installed by Fjord's bootstrap to /usr/local/bin/loft-bt-speaker, invoked by
 # /etc/cron.d/loft-bt-speaker, config sourced from /etc/default/loft-bt-speaker

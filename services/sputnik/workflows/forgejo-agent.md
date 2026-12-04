@@ -30,7 +30,7 @@ A PR stays at `agent:ci` while the runner is down or a job never finishes. Remov
 
 ## Setup
 
-1. Give each repository the eight `agent:*` labels above with [kennl-agent-ready.sh](../../../control-plane/kennl-agent-ready.sh) ([repositories](../../../docs/automation/coding-agents.md#repositories)); a claim fails if its label is missing.
+1. Give each repository the eight `agent:*` labels above with [kennl-agent-ready.sh](../../../control-plane/scripts/kennl-agent-ready.sh) ([repositories](../../../docs/automation/coding-agents.md#repositories)); a claim fails if its label is missing.
 2. Credentials in n8n, before importing (the exports name them but hold no secrets):
    - `Forgejo webhook (inbound)`: Header Auth that the webhook triggers check. Its value goes in each Forgejo webhook's Authorization header.
    - `Forgejo credential (rodnik)`: Header Auth carrying `rodnik`'s Forgejo API token.

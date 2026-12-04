@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# loft-wifi-watchdog.sh — restart networking (and optionally reload the driver)
-# when a host's WiFi interface loses its IPv4 lease.
+# wifi-watchdog.sh — restart networking when the WiFi interface loses its IPv4 lease
+# Requires: root
+# Optionally reloads the driver module.
 #
 # Installed by setup.sh to /usr/local/bin/loft-wifi-watchdog, invoked by
 # /etc/cron.d/loft-wifi-watchdog, config sourced from /etc/default/loft-wifi-watchdog

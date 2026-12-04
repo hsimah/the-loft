@@ -5,7 +5,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SCRIPT="${ROOT}/control-plane/media-inventory.sh"
+SCRIPT="${ROOT}/control-plane/scripts/media-inventory.sh"
 source "${ROOT}/tests/lib/assert.sh"
 require jq find awk tar truncate
 

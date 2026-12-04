@@ -23,6 +23,7 @@ if [[ ! -f "$HOST_CONF" ]]; then
   exit 1
 fi
 
+SCRIPTS=()
 source "$HOST_CONF"
 
 # ─── Source common helpers ────────────────────────────────────────────────────
@@ -45,6 +46,7 @@ usage() {
   echo "  setup                          Provision this host (elevates with sudo)"
   echo "  deploy  clog [--plan] [version] Deploy Clog's latest (or given) release on Viking"
   echo "  deploy  pawst <site> [tag]     Deploy a Pawst site's latest (or given) release on Viking"
+  echo "  -s, --script [name [args...]]  Run a host script (no name: list this host's scripts)"
   echo ""
   echo "Options:"
   echo "  --all                          Target all services on this host"
@@ -77,6 +79,40 @@ if [[ "$1" == deploy ]]; then
     exec bash "${REPO_DIR}/control-plane/${app}-deploy.sh" "$@"
   fi
   exec sudo bash "${REPO_DIR}/control-plane/${app}-deploy.sh" "$@"
+fi
+
+# Host operational scripts (control-plane/scripts/, listed in SCRIPTS). Runs
+# headless: no service parsing, no dmz-ready gate. Arguments pass through and
+# the script's exit code is returned. Header: line 2 "# <name>.sh — <description>";
+# "# Requires: root" in the first 20 lines elevates with sudo.
+if [[ "$1" == -s || "$1" == --script ]]; then
+  shift
+  script_dir="${REPO_DIR}/control-plane/scripts"
+  script_desc() { sed -n '2s/^# [^ ]* — //p' "${script_dir}/$1.sh"; }
+  list_scripts() {
+    local s
+    for s in "${SCRIPTS[@]}"; do
+      printf '  %-34s %s\n' "$s" "$(script_desc "$s")"
+    done
+  }
+  if [[ $# -eq 0 ]]; then
+    echo "Scripts on ${HOST_NAME}:"
+    list_scripts
+    exit 0
+  fi
+  name="$1"
+  shift
+  if [[ " ${SCRIPTS[*]} " != *" ${name} "* || ! -f "${script_dir}/${name}.sh" ]]; then
+    error "Unknown script on ${HOST_NAME}: ${name}"
+    error "Available scripts:"
+    list_scripts >&2
+    exit 1
+  fi
+  if head -n 20 "${script_dir}/${name}.sh" | grep -qx '# Requires: root' \
+    && [[ $EUID -ne 0 && " $* " != *" --help "* ]]; then
+    exec sudo bash "${script_dir}/${name}.sh" "$@"
+  fi
+  exec bash "${script_dir}/${name}.sh" "$@"
 fi
 
 # Host provisioning: whole host, no service targets. setup.sh elevates itself.

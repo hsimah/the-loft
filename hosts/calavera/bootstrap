@@ -234,7 +234,7 @@ if [[ -d "${I3_SRC}/onboard" ]]; then
   info "Deployed rodnik onboard layout and theme"
 fi
 install -o root -g root -m 755 \
-  "${REPO_DIR}/control-plane/loft-keyboard.sh" /usr/local/bin/loft-keyboard
+  "${REPO_DIR}/control-plane/scripts/keyboard.sh" /usr/local/bin/loft-keyboard
 
 # onboard hides when focus leaves the text field, and Firefox reports a web
 # combobox's highlighted option (MA search) as focused after every keystroke.
@@ -337,7 +337,7 @@ info "Wrote /usr/local/bin/loft-dashboard → ${DASH_URL} (firefox kiosk, ${DASH
 # the group list (I3_POWER_GROUPS) is per-host.
 info "Installing loft-dashboard-power..."
 install -o root -g root -m 755 \
-  "${REPO_DIR}/control-plane/loft-dashboard-power.sh" /usr/local/bin/loft-dashboard-power
+  "${REPO_DIR}/control-plane/scripts/dashboard-power.sh" /usr/local/bin/loft-dashboard-power
 install -o root -g root -m 644 \
   "${REPO_DIR}/control-plane/loft-dashboard-power.service" /etc/systemd/system/loft-dashboard-power.service
 cat > /etc/default/loft-dashboard-power <<POWERENV
@@ -396,7 +396,7 @@ fi
 # appears (boot and replug), ordered after alsa-restore so it wins.
 if [[ -n "${AUDIO_CARD:-}" && -n "${AUDIO_VOLUME:-}" ]]; then
   info "Installing loft-dac (${AUDIO_CARD}/${AUDIO_CONTROL:-PCM} → ${AUDIO_VOLUME})..."
-  install -o root -g root -m 755 "${REPO_DIR}/control-plane/loft-dac.sh" /usr/local/bin/loft-dac
+  install -o root -g root -m 755 "${REPO_DIR}/control-plane/scripts/dac.sh" /usr/local/bin/loft-dac
   install -o root -g root -m 644 "${REPO_DIR}/control-plane/loft-dac.service" /etc/systemd/system/loft-dac.service
   cat > /etc/default/loft-dac <<DACENV
 AUDIO_CARD="${AUDIO_CARD}"

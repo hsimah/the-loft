@@ -26,7 +26,7 @@ run() { # state
   echo "$1" > "$STATE"
   : > "$CALLS"; : > "$LOG"
   PATH="$MOCK_BIN:/usr/bin:/bin" BT_SPEAKER_MAC=AA:BB:CC:DD:EE:FF \
-    bash "${ROOT}/control-plane/loft-bt-speaker.sh"
+    bash "${ROOT}/control-plane/scripts/bt-speaker.sh"
 }
 
 run connected
@@ -47,7 +47,7 @@ run unpaired
 assert_absent "$(cat "$CALLS")" "connect" "does not connect an unpaired speaker"
 assert_contains "$(cat "$LOG")" "is not paired" "logs the missing pairing"
 
-PATH="$MOCK_BIN:/usr/bin:/bin" BT_SPEAKER_MAC="" bash "${ROOT}/control-plane/loft-bt-speaker.sh" 2>/dev/null
+PATH="$MOCK_BIN:/usr/bin:/bin" BT_SPEAKER_MAC="" bash "${ROOT}/control-plane/scripts/bt-speaker.sh" 2>/dev/null
 assert_fails "$?" "fails without BT_SPEAKER_MAC"
 
 finish

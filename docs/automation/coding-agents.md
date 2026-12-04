@@ -16,7 +16,7 @@ Live: Forgejo ([Kennl](../services/kennl.md)) label events trigger an n8n workfl
 Every Forgejo repository is agent-ready; nothing runs until someone puts an agent label on an issue.
 
 - **Trigger:** Forgejo system webhooks (Site Administration → Webhooks), one per [workflow](../../services/sputnik/workflows/forgejo-agent.md), send label and Actions run events from every repository to n8n.
-- **Labels and access:** [kennl-agent-ready.sh](../../control-plane/kennl-agent-ready.sh) copies the `agent:*` labels from `hsimah-services/listory` and gives `rodnik` write access. It is idempotent: run `--dry-run --all`, then `--all`, after adding repositories.
+- **Labels and access:** [kennl-agent-ready.sh](../../control-plane/scripts/kennl-agent-ready.sh) copies the `agent:*` labels from `hsimah-services/listory` and gives `rodnik` write access. It is idempotent: run `--dry-run --all`, then `--all`, after adding repositories.
 - **New repositories:** create them from the `hsimah/template` template repository with **Labels** ticked. Templates do not copy collaborators, so add `rodnik` or re-run the script.
 
 ## Rules shared with household work

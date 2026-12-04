@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# loft-dac.sh — keep a USB DAC awake and set its hardware volume.
+# dac.sh — keep a USB DAC awake and set its hardware volume.
+# Requires: root
 #
 # Installed by the kiosk bootstrap to /usr/local/bin/loft-dac and run by
 # loft-dac.service whenever udev sees the card (boot and replug). Config from

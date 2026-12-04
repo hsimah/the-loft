@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# kennl-agent-ready.sh — make Forgejo repositories ready for the rodnik coding
-# runner (docs/automation/coding-agents.md): copy the agent:* labels from a
-# source repository, creating missing labels and correcting colour, description
-# and exclusivity on existing ones, and give the agent account write access.
+# kennl-agent-ready.sh — make Forgejo repositories ready for the rodnik coding runner
+# (docs/automation/coding-agents.md): copy the agent:* labels from a source
+# repository, creating missing labels and correcting colour, description and
+# exclusivity on existing ones, and give the agent account write access.
 # Labels only in the target are left alone. Safe to re-run.
 #
-#   control-plane/kennl-agent-ready.sh [--dry-run] (--all | OWNER/REPO...)
+#   control-plane/scripts/kennl-agent-ready.sh [--dry-run] (--all | OWNER/REPO...)
 #
 # --all covers every repository the token can see, except pull mirrors and
 # archived ones. The token (Settings → Applications; scopes read/write issue

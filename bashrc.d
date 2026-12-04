@@ -87,6 +87,16 @@ __REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 alias loft-ctl="${__REPO_DIR}/loft-ctl"
 alias nano="nano --rcfile=${__REPO_DIR}/nanorc.d"
 
+# loft-ctl -s <TAB>: this host's SCRIPTS (read from host.conf in a subshell)
+__loft_ctl_complete() {
+  local cur="${COMP_WORDS[COMP_CWORD]}" conf="${__REPO_DIR}/hosts/$(hostname)/host.conf"
+  [[ ${COMP_CWORD} -eq 2 && ( "${COMP_WORDS[1]}" == -s || "${COMP_WORDS[1]}" == --script ) && -f "$conf" ]] || return 0
+  local names
+  names="$(SCRIPTS=(); source "$conf" >/dev/null 2>&1; echo "${SCRIPTS[*]}")"
+  mapfile -t COMPREPLY < <(compgen -W "$names" -- "$cur")
+}
+complete -F __loft_ctl_complete loft-ctl
+
 # ── Welcome ──────────────────────────────────────────────────────────────────
 # The interactive guard above keeps SSH commands/scp quiet; also skip redirected
 # output and dumb terminals. A missing/broken Fastfetch must not block a shell.

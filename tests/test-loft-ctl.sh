@@ -12,7 +12,7 @@ LC="$WORK/lc"
 mkdir -p "$LC/control-plane" "$LC/hosts/test-host" "$LC/services/web"
 cp "${ROOT}/loft-ctl" "$LC/loft-ctl"
 cp "${ROOT}/control-plane/common.sh" "$LC/control-plane/"
-printf 'HOST_NAME=test-host\nSERVICES=(web)\n' > "$LC/hosts/test-host/host.conf"
+printf 'HOST_NAME=test-host\nSERVICES=(web)\ndeclare -A SERVICE_ENDPOINTS=() SERVICE_ENDPOINTS_WARN=()\n' > "$LC/hosts/test-host/host.conf"
 touch "$LC/services/web/docker-compose.yml"
 
 MOCK_BIN="$WORK/bin"
@@ -126,5 +126,34 @@ if [[ $EUID -ne 0 ]]; then
   run -s echoer
   assert_absent "$out" "sudo:" "non-root script does not elevate"
 fi
+
+# status/health --json: JSON only on stdout, exit codes as in text mode.
+mock docker 'case " $* " in
+  *" config --services "*) echo web ;;
+  *" ps --all --format "*) echo "web|web-1|running|" ;;
+esac; exit 0'
+mock curl 'printf 200'
+run status --json
+assert_eq "$status" 0 "status --json exits 0"
+jq -e '.services[0] | .service == "web" and .ok and .containers[0].state == "running"' <<< "$out" > /dev/null
+assert_eq "$?" 0 "status --json is valid JSON"
+run health --json
+assert_eq "$status" 0 "health --json passes when healthy"
+jq -e '.ok and .services[0].service == "web"' <<< "$out" > /dev/null
+assert_eq "$?" 0 "health --json is valid JSON"
+mock docker 'case " $* " in
+  *" config --services "*) printf "web\ndb\n" ;;
+  *" ps --all --format "*) echo "web|web-1|running|" ;;
+esac; exit 0'
+run health --json
+assert_eq "$status" 1 "health --json exits 1 on a missing container"
+jq -e '.ok == false' <<< "$out" > /dev/null
+assert_eq "$?" 0 "failing health --json is valid JSON"
+run status --json
+assert_eq "$status" 0 "status --json exits 0 with a missing container"
+jq -e '.services[0].missing == ["db"]' <<< "$out" > /dev/null
+assert_eq "$?" 0 "status --json lists the missing container"
+run start --json web
+assert_fails "$status" "--json is rejected outside status and health"
 
 finish

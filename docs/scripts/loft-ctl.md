@@ -40,3 +40,7 @@ Cron entries, systemd units and the kiosk i3 config run `/srv/the-loft/loft-ctl 
 ## TUI
 
 Bare `loft-ctl` on a TTY runs [loft-tui.sh](../../control-plane/loft-tui.sh), a [gum](https://github.com/charmbracelet/gum) menu that loops until Quit (exit 0). The header shows host, branch, short SHA and, on the production role, dmz-ready state. Entries appear only when they apply to the host. Without a TTY, bare `loft-ctl` prints usage; `-h` always does. Without gum the TUI exits 1 and points to `loft-ctl setup`.
+
+### Logs
+
+**Logs** picks a service from the host's `SERVICES`, then a Compose service from `status --json` (stopped and missing ones included), then a mode. Commands use `compose_args_for`, so overrides apply. **Follow** runs `docker compose logs -f --tail 200`: inside tmux in a side pane that closes when the follow stops (the menu stays usable), otherwise in the foreground, where Ctrl-C returns to the menu. **Snapshot** shows the last 200 lines in `gum pager`.

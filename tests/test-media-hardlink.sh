@@ -105,7 +105,8 @@ same "$d/sonarr/Echo1/e.mkv" "$l/tv/Echo/Season 01/Echo - S01E01.mkv" \
   && bad "leaves ambiguous sizes alone" "linked" || ok "leaves ambiguous sizes alone"
 same "$d/lidarr/Band/01.flac" "$l/music/Band/Album/01.flac" \
   && bad "leaves music alone" "linked" || ok "leaves music alone"
-assert_contains "$out" "differs, kept: library/movies/Delta (2004)/Delta (2004).mkv" "reports the differing pair"
+assert_contains "$out" "library/movies/Delta (2004)/Delta (2004).mkv: differs, kept" "reports the differing pair"
+assert_contains "$out" "library/movies/Alpha (2001)/Alpha (2001).mkv: linked" "names each linked file"
 assert_contains "$out" "4 linked, 1 differ, 0 failed" "reports the result"
 assert_eq "$(find "$M" -name '*.loft-link' | wc -l | tr -d ' ')" "0" "leaves no temp links"
 

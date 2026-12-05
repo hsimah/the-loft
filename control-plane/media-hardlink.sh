@@ -14,7 +14,8 @@
 # old inode is then freed. Pairs that differ, sizes shared by several files,
 # and pairs already linked are left alone and counted. Reruns skip what is
 # done. --apply reads both files of every pair, so a full run takes hours:
-# run it in tmux, under ionice/nice.
+# run it in tmux under nice and best-effort ionice (idle class starves behind
+# seeding).
 #
 # Env: MEDIA_ROOT (/mammoth), MIN_MB (50; smaller files are ignored).
 set -euo pipefail
@@ -77,16 +78,18 @@ for p in "${pairs[@]}"; do
     if [[ "$nlink" -eq 1 ]]; then freed=$((freed + size)); else shared=$((shared + 1)); fi
     continue
   fi
+  # Name the file before cmp, which reads both copies and can take minutes.
+  printf '%7s GB  %s: ' "$(gb "$size")" "$rel"
   if ! cmp -s -- "$dl" "$lib"; then
-    differ=$((differ + 1)); printf '%7s GB  differs, kept: %s\n' "$(gb "$size")" "$rel"; continue
+    differ=$((differ + 1)); printf 'differs, kept\n'; continue
   fi
   tmp="$(dirname "$lib")/.$(basename "$lib").loft-link"
   if ln -f -- "$dl" "$tmp" && mv -f -- "$tmp" "$lib"; then
     done_n=$((done_n + 1))
     if [[ "$nlink" -eq 1 ]]; then freed=$((freed + size)); else shared=$((shared + 1)); fi
-    printf '%7s GB  linked: %s\n' "$(gb "$size")" "$rel"
+    printf 'linked\n'
   else
-    rm -f -- "$tmp"; failed=$((failed + 1)); warn "failed: $rel"
+    rm -f -- "$tmp"; failed=$((failed + 1)); printf 'FAILED\n'; warn "failed: $rel"
   fi
 done
 

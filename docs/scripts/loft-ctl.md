@@ -34,4 +34,4 @@ Header format, read by the list and the elevation check:
 - Line 2: `# <name>.sh — <one-line description>`.
 - Optional `# Requires: root` within the first 20 lines: when the caller is not root, `-s` elevates with sudo, as `deploy` does.
 
-Cron, systemd and bootstraps still run the copies installed in `/usr/local/bin`, installed from these paths by setup and the bootstraps.
+Cron entries, systemd units and the kiosk i3 config run `/srv/the-loft/loft-ctl -s <name>`, so a pull or checkout changes them at once. Nothing is installed in `/usr/local/bin`; setup removes the old `loft-*` copies. The path makes no git calls, so root needs no `safe.directory`. Kiosk hosts need `/srv/the-loft` traversable by `rodnik`. `BACKUP_JOBS` from the environment file survives host.conf's array of the same name.

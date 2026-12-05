@@ -35,7 +35,7 @@ systemctl status loft-dashboard-power lightdm
 journalctl -u loft-dashboard-power --since '10 min ago'
 ```
 
-Screen never wakes: compare live stream IDs with `/etc/default/loft-dashboard-power`. Never blanks: check playing state and whether input keeps resetting idle; the journal logs `xprintidle`/`xset` failures. Rerun setup after changing URL/DPI or scripts.
+Screen never wakes: compare live stream IDs with `/etc/default/loft-dashboard-power`. Never blanks: check playing state and whether input keeps resetting idle; the journal logs `xprintidle`/`xset` failures. Rerun setup after changing URL/DPI.
 
 ## Wi-Fi
 
@@ -45,10 +45,9 @@ The bootstrap locks the connection to `WIFI_BSSID` in host.conf. Without the loc
 
 ```bash
 journalctl -t loft-wifi-watchdog --since '1 day ago'
-sudo sh -c '. /etc/default/loft-wifi-watchdog && /usr/local/bin/loft-wifi-watchdog'
+sudo sh -c '. /etc/default/loft-wifi-watchdog && /srv/the-loft/loft-ctl -s wifi-watchdog'
 ```
 
-Setup copies the watchdog to `/usr/local/bin`; rerun setup after changing it.
 
 ## Reimage
 

@@ -64,4 +64,16 @@ assert_contains "$out" "gpasswd -d littledog wheel" "setup removes littledog fro
 no_sudo "littledog sudo docker pack-member" wheel
 assert_absent "$out" "gpasswd" "Fedora leaves a non-admin sudo group alone"
 
+# Scheduled jobs run from the repo through loft-ctl -s, not /usr/local/bin copies.
+for f in control-plane/setup.sh control-plane/loft-dac.service control-plane/loft-dashboard-power.service \
+  hosts/fjord/bootstrap hosts/calavera/i3/config; do
+  assert_absent "$(grep -v "^ *rm -f" "${ROOT}/$f")" "/usr/local/bin/loft-" "$f runs no installed loft-* copy"
+done
+setup="$(cat "${ROOT}/control-plane/setup.sh")"
+assert_contains "$setup" "loft-ctl -s wifi-watchdog" "wifi-watchdog cron uses loft-ctl -s"
+assert_contains "$setup" "loft-ctl -s backup" "backup units use loft-ctl -s"
+assert_contains "$setup" "rm -f /usr/local/bin/loft-" "setup removes old installed copies"
+assert_absent "$(cat "${ROOT}/hosts/calavera/bootstrap")" "/usr/local/bin/loft-dac" "calavera bootstrap installs no script copies"
+assert_absent "$(cat "${ROOT}/hosts/calavera/bootstrap")" "/usr/local/bin/loft-keyboard" "calavera bootstrap installs no keyboard copy"
+
 finish

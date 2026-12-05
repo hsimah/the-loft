@@ -24,6 +24,8 @@ if [[ ! -f "$HOST_CONF" ]]; then
 fi
 
 SCRIPTS=()
+# host.conf declares BACKUP_JOBS as an array; keep the string a unit passed in.
+ENV_BACKUP_JOBS="${BACKUP_JOBS-}"
 source "$HOST_CONF"
 
 # ─── Source common helpers ────────────────────────────────────────────────────
@@ -113,6 +115,10 @@ if [[ "$1" == -s || "$1" == --script ]]; then
   if head -n 20 "${script_dir}/${name}.sh" | grep -qx '# Requires: root' \
     && [[ $EUID -ne 0 && " $* " != *" --help "* ]]; then
     exec sudo bash "${script_dir}/${name}.sh" "$@"
+  fi
+  if [[ -n "$ENV_BACKUP_JOBS" ]]; then
+    unset BACKUP_JOBS
+    export BACKUP_JOBS="$ENV_BACKUP_JOBS"
   fi
   exec bash "${script_dir}/${name}.sh" "$@"
 fi

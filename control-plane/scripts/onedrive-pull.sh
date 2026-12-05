@@ -3,7 +3,7 @@
 # Requires: root
 # Uses rclone; safe to run every few minutes from cron.
 #
-# Installed by setup.sh to /usr/local/bin/loft-onedrive-pull and invoked by
+# Run by cron as loft-ctl -s onedrive-pull via
 # /etc/cron.d/loft-onedrive-pull. Configuration is sourced from
 # /etc/default/loft-onedrive-pull (ONEDRIVE_PULL_* — all from host.conf).
 #

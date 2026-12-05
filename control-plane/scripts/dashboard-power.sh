@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # dashboard-power.sh — kiosk screen power for the i3 dashboard hosts
 # Used on Calavera and Woodstock. The Surface bootstrap installs it as
-# /usr/local/bin/loft-dashboard-power; host config comes from
+# loft-dashboard-power.service (loft-ctl -s dashboard-power); host config from
 # /etc/default/loft-dashboard-power (LOFT_POWER_GROUPS from host.conf's
 # I3_POWER_GROUPS).
 #

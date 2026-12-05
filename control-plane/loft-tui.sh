@@ -29,15 +29,20 @@ header() {
 
 # ─── Scripts panel ────────────────────────────────────────────────────────────
 # Scheduled = a systemd service or /etc/cron.d/loft-* entry running
-# `loft-ctl -s <name>`. Last run: timer trigger time, else the last line of the
-# cron entry's log redirect, else not readable.
+# `loft-ctl -s <name>`. Last run: timer trigger time (a service without a timer
+# shows its state), else the cron log redirect, else the CRON journal/syslog.
 script_schedule() {
-  local name="$1" f log last
+  local name="$1" f unit log last
   f="$(grep -lsE "loft-ctl -s ${name}( |\$)" /etc/systemd/system/*.service 2>/dev/null | head -n1)"
   if [[ -n "$f" ]]; then
-    f="$(basename "$f" .service).timer"
-    last="$(systemctl show "$f" -p LastTriggerUSec --value 2>/dev/null)"
-    echo "scheduled (systemd ${f}); last run: ${last:-unknown}"
+    unit="$(basename "$f" .service)"
+    if [[ -f "/etc/systemd/system/${unit}.timer" ]]; then
+      last="$(systemctl show "${unit}.timer" -p LastTriggerUSec --value 2>/dev/null)"
+      echo "scheduled (systemd ${unit}.timer); last run: ${last:-unknown}"
+    else
+      last="$(systemctl show "${unit}.service" -p ActiveState --value 2>/dev/null)"
+      echo "systemd service ${unit}: ${last:-unknown}"
+    fi
     return
   fi
   f="$(grep -lsE "loft-ctl -s ${name}( |\$)" /etc/cron.d/loft-* 2>/dev/null | head -n1)"
@@ -45,9 +50,11 @@ script_schedule() {
     log="$(grep -oE ">> *[^ ]+" "$f" | head -n1 | sed 's/^>> *//')"
     if [[ -n "$log" && -r "$log" ]]; then
       echo "scheduled (cron); last log: $(tail -n1 "$log")"
-    else
-      echo "scheduled (cron); last run: not readable"
+      return
     fi
+    last="$({ journalctl -t CRON --no-pager 2>/dev/null || cat /var/log/syslog 2>/dev/null; } \
+      | grep -E "loft-ctl -s ${name}( |\)|\$)" | tail -n1)"
+    echo "scheduled (cron); last run: ${last:-not readable}"
     return
   fi
   echo "not scheduled"

@@ -203,6 +203,18 @@ assert_eq "$(jq -r .model <<<"$out")" opus "qwen review: Claude reviews"
 assert_contains "$(cat "$PODMAN_ARGS_LOG")" "claude-code-oauth-token" "qwen review: Claude token"
 run_command implement other/issue-1
 assert_contains "$(jq -r .result <<<"$out")" "branch must look like" "other prefixes refused"
+
+# Waiting: implement pushes nothing and reports it; rework treats it as needs-human.
+new_case waiting
+fake_claude "printf 'x\n' > \"\$1/early.txt\"; echo '{\"status\": \"waiting\", \"needs\": [1], \"reason\": \"needs greet.sh\"}'"
+run_command implement
+assert_eq "$(jq -r .outcome <<<"$out")" waiting "waiting: reported"
+assert_eq "$(jq -r .is_error <<<"$out")" false "waiting: not an error"
+assert_eq "$(jq -r .reason <<<"$out")" "needs greet.sh" "waiting: reason kept"
+assert_missing "$CASE/forgejo/hsimah/demo.git/refs/heads/claude/issue-1" "waiting: nothing pushed"
+seed_commit claude/issue-1 notes.txt 'branch notes'
+run_command rework
+assert_eq "$(jq -r .outcome <<<"$out")" needs-human "waiting in rework: needs-human"
 # Review merges nothing, even when main is ahead.
 new_case review
 seed_commit claude/issue-1 app.txt 'colour = green'

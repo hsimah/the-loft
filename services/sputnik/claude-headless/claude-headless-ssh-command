@@ -13,6 +13,7 @@
 # For implement and rework, Claude's final message must be one JSON object:
 #   {"status": "done", "commit_message": "type: summary\n\nbody"}
 #   {"status": "needs-human", "reason": "what is missing"}
+#   {"status": "waiting", "needs": [12], "reason": "why"}   implement only: another issue must land first
 #
 # rework first merges the base into the agent branch, so work that landed
 # meanwhile never blocks it. Conflicts are left in the working tree for
@@ -332,6 +333,13 @@ claude_status="$(jq -r '.status // ""' <<<"$claude_outcome_object")"
 case "$claude_status" in
   needs-human)
     emit_result "needs-human" "" "$(jq -r '.reason // ""' <<<"$claude_outcome_object")" "$claude_json_output"
+    ;;
+  waiting)
+    if [[ "$requested_mode" == implement ]]; then
+      emit_result "waiting" "" "$(jq -r '.reason // ""' <<<"$claude_outcome_object")" "$claude_json_output"
+    else
+      emit_result "needs-human" "" "$(jq -r '.reason // ""' <<<"$claude_outcome_object")" "$claude_json_output"
+    fi
     ;;
   done)
     commit_message="$(jq -r '.commit_message // ""' <<<"$claude_outcome_object")"

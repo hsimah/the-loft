@@ -1042,7 +1042,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Forgejo answers a merge with an empty 200, or an error. A conflict with a\n// sibling that landed first goes to rework, which merges the epic branch in;\n// anything else needs you.\nconst reviewResult = $('Read review result').first().json;\nconst pullRequest = $('Get pull request (final)').first().json;\nconst finalLabelNames = $('Final PR labels').first().json.finalLabelNames;\nconst mergeResponse = $input.first().json;\n\nconst wasMerged = !mergeResponse.error;\nconst hasConflicts = pullRequest.mergeable === false;\nconst mergeError = String(mergeResponse.error?.message ?? mergeResponse.message ?? '').slice(0, 1000);\nconst nextLabelName = hasConflicts ? 'agent:changes' : 'agent:needs-human';\n\nreturn [\n  {\n    json: {\n      wasMerged,\n      linkedIssueNumber: reviewResult.linkedIssueNumber,\n      mergeFailureComment: hasConflicts\n        ? `Could not merge into \\`${reviewResult.baseBranchName}\\`: it conflicts with work that landed there first. Rework merges it in and resolves the conflicts.`\n        : `Could not merge into \\`${reviewResult.baseBranchName}\\`. ${mergeError}\\n\\nMerge it yourself, or fix the cause and add \\`agent:review\\`.`,\n      failedMergeLabelNames: [...finalLabelNames.filter((labelName) => labelName !== 'agent:human'), nextLabelName],\n    },\n  },\n];\n"
+        "jsCode": "// Forgejo answers a merge with an empty 200, or an error. A conflict with a\n// sibling that landed first goes to rework, which merges the epic branch in;\n// anything else needs you.\nconst reviewResult = $('Read review result').first().json;\nconst pullRequest = $('Get pull request (final)').first().json;\nconst finalLabelNames = $('Final PR labels').first().json.finalLabelNames;\nconst mergeResponse = $input.first().json;\n\nconst wasMerged = !mergeResponse.error;\nconst hasConflicts = pullRequest.mergeable === false;\nconst mergeError = String(mergeResponse.error?.message ?? mergeResponse.message ?? '').slice(0, 1000);\nconst nextLabelName = hasConflicts ? 'agent:changes' : 'agent:needs-human';\n\nreturn [\n  {\n    json: {\n      wasMerged,\n      linkedIssueNumber: reviewResult.linkedIssueNumber,\n      mergeFailureComment: hasConflicts\n        ? `Could not merge into \\`${reviewResult.baseBranchName}\\`: it conflicts with work that landed there first. Rework merges it in and resolves the conflicts.`\n        : `Could not merge into \\`${reviewResult.baseBranchName}\\`. ${mergeError}\\n\\nMerge it yourself, or fix the cause and add \\`agent:review\\`.`,\n      mergedLabelNames: finalLabelNames.filter((labelName) => labelName !== 'agent:human'),\n      failedMergeLabelNames: [...finalLabelNames.filter((labelName) => labelName !== 'agent:human'), nextLabelName],\n    },\n  },\n];\n\n"
       },
       "id": "8cf95dfb-c6f9-4d8e-95c8-457e5b542793",
       "name": "Read merge",
@@ -1165,6 +1165,33 @@
       "position": [
         6352,
         504
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('Read PR label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read PR label event').first().json.repositoryFullName }}/issues/{{ $('Read PR label event').first().json.pullRequestNumber }}/labels",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: $('Read merge').first().json.mergedLabelNames }) }}",
+        "options": {}
+      },
+      "id": "0d116494-a208-49aa-898d-c2d1f8f8839c",
+      "name": "Clear labels after merge",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "position": [
+        6352,
+        304
       ]
     }
   ],
@@ -1668,6 +1695,17 @@
         [
           {
             "node": "Relabel after failed merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Close sub-issue": {
+      "main": [
+        [
+          {
+            "node": "Clear labels after merge",
             "type": "main",
             "index": 0
           }

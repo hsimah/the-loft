@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# test-claude-headless.sh — run rodnik's forced command against a local bare
+# repository standing in for Forgejo, with podman stubbed by a fake Claude:
+# rework merges the default branch in (up to date, clean, conflicted), refuses
+# to commit leftover conflict markers, and review merges nothing.
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT="${ROOT}/services/sputnik/claude-headless/claude-headless-ssh-command"
+source "${ROOT}/tests/lib/assert.sh"
+require git jq flock base64
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+MOCK_BIN="$WORK/bin"
+mkdir -p "$MOCK_BIN"
+
+# podman run ... --volume <workspace>:/workspace:rw ...: save the prompt, let
+# $FAKE_CLAUDE edit the workspace, and print what Claude would.
+mock podman '
+workspace=""
+for argument in "$@"; do
+  [[ "$argument" == *:/workspace:r[ow] ]] && workspace="${argument%:/workspace:*}"
+done
+cat > "$PROMPT_LOG"
+result="$(bash "$FAKE_CLAUDE" "$workspace")"
+jq -n --arg result "$result" "{is_error: false, result: \$result, session_id: \"s\"}"'
+
+fixture_git() { git -c user.name=tester -c user.email=tester@example.com "$@"; }
+
+new_case() { # name; fresh HOME and Forgejo repository; main has app.txt and notes.txt
+  CASE="$WORK/$1"
+  export HOME="$CASE/home"
+  mkdir -p "$HOME" "$CASE/forgejo/hsimah"
+  git config --global url."$CASE/forgejo/".insteadOf "kennl:"
+  git init --quiet --bare --initial-branch=main "$CASE/forgejo/hsimah/demo.git"
+  SEED="$CASE/seed"
+  git clone --quiet "$CASE/forgejo/hsimah/demo.git" "$SEED" 2>/dev/null
+  printf 'colour = red\n' > "$SEED/app.txt"
+  printf 'notes\n' > "$SEED/notes.txt"
+  fixture_git -C "$SEED" add -A
+  fixture_git -C "$SEED" commit --quiet -m init
+  fixture_git -C "$SEED" push --quiet origin HEAD:main
+  fixture_git -C "$SEED" switch --quiet -c claude/issue-1
+}
+
+seed_commit() { # branch file content
+  fixture_git -C "$SEED" switch --quiet "$1"
+  printf '%s\n' "$3" > "$SEED/$2"
+  fixture_git -C "$SEED" commit --quiet -am "edit $2 on $1"
+  fixture_git -C "$SEED" push --quiet origin "HEAD:$1"
+}
+
+fake_claude() { # script body; $1 is the workspace
+  FAKE_CLAUDE="$CASE/fake-claude.sh"
+  printf '%s\n' "$1" > "$FAKE_CLAUDE"
+  export FAKE_CLAUDE PROMPT_LOG="$CASE/prompt.txt"
+}
+
+run_command() { # mode; output in $out
+  local prompt
+  prompt="$(printf 'Address the review.' | base64 -w0)"
+  out="$(PATH="$MOCK_BIN:$PATH" SSH_ORIGINAL_COMMAND="$1 hsimah/demo claude/issue-1 $prompt" bash "$SCRIPT" 2>/dev/null)"
+}
+
+remote() { git -C "$CASE/forgejo/hsimah/demo.git" "$@"; }
+done_json='{"status": "done", "commit_message": "fix: review"}'
+
+# Up to date: no merge, one commit on top.
+new_case uptodate
+seed_commit claude/issue-1 notes.txt 'branch notes'
+fake_claude "printf 'fixed\n' > \"\$1/notes.txt\"; echo '$done_json'"
+run_command rework
+assert_eq "$(jq -r .outcome <<<"$out")" pushed "up to date: pushed"
+assert_eq "$(jq -r .base_merge <<<"$out")" up-to-date "up to date: reported"
+assert_eq "$(remote rev-list --count --merges main..claude/issue-1)" 0 "up to date: no merge commit"
+assert_absent "$(cat "$PROMPT_LOG")" "conflict" "up to date: no preamble"
+
+# Clean merge: main moved on another file; the merge and the fix are both pushed.
+new_case clean
+seed_commit claude/issue-1 notes.txt 'branch notes'
+seed_commit main app.txt 'colour = blue'
+fake_claude "printf 'fixed\n' > \"\$1/notes.txt\"; echo '$done_json'"
+run_command rework
+assert_eq "$(jq -r .outcome <<<"$out")" pushed "clean merge: pushed"
+assert_eq "$(jq -r .base_merge <<<"$out")" merged "clean merge: reported"
+assert_eq "$(remote rev-list --count claude/issue-1..main)" 0 "clean merge: branch contains main"
+assert_eq "$(remote show claude/issue-1:notes.txt)" fixed "clean merge: fix on top"
+
+# Conflict resolved by Claude: one merge commit carries the resolution and fix.
+new_case conflict
+seed_commit claude/issue-1 app.txt 'colour = green'
+seed_commit main app.txt 'colour = blue'
+fake_claude "grep -q '^<<<<<<< ' \"\$1/app.txt\" || exit 1
+printf 'colour = blue-green\n' > \"\$1/app.txt\"; echo '$done_json'"
+run_command rework
+assert_eq "$(jq -r .outcome <<<"$out")" pushed "conflict: pushed"
+assert_eq "$(jq -r .base_merge <<<"$out")" conflicted "conflict: reported"
+assert_eq "$(jq -c .conflict_files <<<"$out")" '["app.txt"]' "conflict: files listed"
+assert_contains "$(cat "$PROMPT_LOG")" "- app.txt" "conflict: preamble names the file"
+assert_contains "$(cat "$PROMPT_LOG")" "Address the review." "conflict: original prompt follows"
+assert_eq "$(remote rev-list --parents -n1 claude/issue-1 | wc -w)" 3 "conflict: head is a merge commit"
+assert_eq "$(remote rev-list --count claude/issue-1..main)" 0 "conflict: branch contains main"
+assert_eq "$(remote show claude/issue-1:app.txt)" 'colour = blue-green' "conflict: resolution pushed"
+assert_contains "$(remote log -1 --format=%B claude/issue-1)" "resolved conflicts in app.txt" "conflict: commit names it"
+assert_eq "$(remote log -1 --format=%an claude/issue-1)" rodnik "conflict: committed as rodnik"
+
+# Conflict left in place: nothing pushed.
+new_case unresolved
+seed_commit claude/issue-1 app.txt 'colour = green'
+seed_commit main app.txt 'colour = blue'
+before="$(remote rev-parse claude/issue-1)"
+fake_claude "printf 'fixed\n' > \"\$1/notes.txt\"; echo '$done_json'"
+run_command rework
+assert_eq "$(jq -r .outcome <<<"$out")" unresolved-conflicts "unresolved: refused"
+assert_contains "$(jq -r .reason <<<"$out")" "app.txt" "unresolved: names the file"
+assert_eq "$(remote rev-parse claude/issue-1)" "$before" "unresolved: branch unchanged"
+
+# Review merges nothing, even when main is ahead.
+new_case review
+seed_commit claude/issue-1 app.txt 'colour = green'
+seed_commit main app.txt 'colour = blue'
+fake_claude "grep -q '^<<<<<<< ' \"\$1/app.txt\" && exit 1; echo '{\"verdict\": \"approve\"}'"
+run_command review
+assert_eq "$(jq -r .outcome <<<"$out")" reviewed "review: ran"
+assert_eq "$(jq -r .base_merge <<<"$out")" none "review: no merge"
+
+finish

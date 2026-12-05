@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
 # SSH forced command for rodnik. Accepted requests:
-#   implement <owner/repository> <claude/branch> <base64-prompt>   new branch from the default branch, commit, push
-#   rework    <owner/repository> <claude/branch> <base64-prompt>   existing branch, merge the default branch in, commit, push
-#   review    <owner/repository> <claude/branch> <base64-prompt>   existing branch, read-only, nothing pushed
+#   implement <owner/repository> <agent-branch> <base64-prompt> [<base>]   new branch from the base, commit, push
+#   rework    <owner/repository> <agent-branch> <base64-prompt> [<base>]   existing branch, merge the base in, commit, push
+#   review    <owner/repository> <agent-branch> <base64-prompt> [<base>]   existing branch, read-only, nothing pushed
+#
+# <agent-branch> is claude/<name> (Claude) or qwen/<name> (the local model for
+# implement and rework; review is always Claude).
+# <base> is the PR's base: the default branch (also when omitted) or another
+# agent branch, such as an epic's claude/epic-<n>.
 #
 # All git that talks to Forgejo runs here on the host. Claude only edits files inside the sandbox.
 # For implement and rework, Claude's final message must be one JSON object:
 #   {"status": "done", "commit_message": "type: summary\n\nbody"}
 #   {"status": "needs-human", "reason": "what is missing"}
+#   {"status": "waiting", "needs": [12], "reason": "why"}   implement only: another issue must land first
 #
-# rework first merges the default branch into the agent branch, so work that
-# landed meanwhile never blocks it. Conflicts are left in the working tree for
+# rework first merges the base into the agent branch, so work that landed
+# meanwhile never blocks it. Conflicts are left in the working tree for
 # Claude to resolve; the host commits the merge only once no marker remains.
 set -euo pipefail
 
@@ -20,15 +26,23 @@ readonly locks_root="$HOME/locks"
 readonly claude_state_directory="$HOME/claude-state"
 readonly claude_container_image="localhost/claude-headless:latest"
 readonly maximum_run_seconds=1800
+# A local model on helarctos is several times slower than the API.
+readonly maximum_local_run_seconds=10800
 readonly forgejo_ssh_host_alias="kennl"
 readonly commit_author_name="rodnik"
 readonly commit_author_email="rodnik@noreply.kennl.loft.hsimah.com"
 readonly implementation_model="sonnet"
 readonly review_model="opus"
+# qwen/ branches implement and rework with a local model: the same Claude Code
+# sandbox, pointed at llama-swap's Anthropic Messages API on helarctos. Every
+# Claude Code model slot names it, so no request asks llama-swap for another
+# model (which would swap it out). Review is always Claude's.
+readonly local_model="qwen3.5-122b"
+readonly local_model_base_url="http://helarctos:8080"
 
 readonly n8n_working_directory_prefix_pattern='^cd [^;]* ; (.*)$'
 readonly repository_pattern='^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$'
-readonly agent_branch_pattern='^claude/[A-Za-z0-9][A-Za-z0-9._-]*$'
+readonly agent_branch_pattern='^(claude|qwen)/[A-Za-z0-9][A-Za-z0-9._-]*$'
 readonly base64_pattern='^[A-Za-z0-9+/]+={0,2}$'
 
 workspace_directory=""
@@ -77,7 +91,7 @@ host_git_as_runner() {
 # Sets merge_outcome to up-to-date, merged (clean, committed) or conflicted
 # (merge in progress, markers in the working tree, preamble written for Claude).
 merge_default_branch_into_workspace() {
-  local merge_source="origin/$default_branch_name" conflict_file
+  local merge_source="origin/$base_branch_name" conflict_file
   if host_git -C "$workspace_directory" merge-base --is-ancestor "$merge_source" HEAD; then
     merge_outcome="up-to-date"
     return 0
@@ -114,6 +128,22 @@ files_with_conflict_markers() {
 
 run_claude_in_sandbox() {
   local workspace_mount_mode="$1" encoded_prompt="$2"
+  local run_seconds="$maximum_run_seconds" model_arguments=(--env ANTHROPIC_MODEL="$claude_model")
+  if [[ "$claude_model" == "$local_model" ]]; then
+    run_seconds="$maximum_local_run_seconds"
+    model_arguments+=(
+      --env ANTHROPIC_BASE_URL="$local_model_base_url"
+      --env ANTHROPIC_DEFAULT_OPUS_MODEL="$local_model"
+      --env ANTHROPIC_DEFAULT_SONNET_MODEL="$local_model"
+      --env ANTHROPIC_DEFAULT_HAIKU_MODEL="$local_model"
+      --env ANTHROPIC_SMALL_FAST_MODEL="$local_model"
+      --env CLAUDE_CODE_SUBAGENT_MODEL="$local_model"
+      --env API_TIMEOUT_MS=1800000
+      --secret=llama-swap-api-key,type=env,target=ANTHROPIC_AUTH_TOKEN
+    )
+  else
+    model_arguments+=(--secret=claude-code-oauth-token,type=env,target=CLAUDE_CODE_OAUTH_TOKEN)
+  fi
   { printf '%s' "$sandbox_prompt_preamble"; base64 --decode <<<"$encoded_prompt"; } \
     | podman run --rm --interactive \
         --userns=keep-id \
@@ -122,12 +152,11 @@ run_claude_in_sandbox() {
         --security-opt=no-new-privileges \
         --pids-limit=512 \
         --memory=4g \
-        --timeout="$maximum_run_seconds" \
+        --timeout="$run_seconds" \
         --network=claude-internal \
         --env HTTPS_PROXY=http://claude-egress-proxy:8888 \
         --env HTTP_PROXY=http://claude-egress-proxy:8888 \
-        --env ANTHROPIC_MODEL="$claude_model" \
-        --secret=claude-code-oauth-token,type=env,target=CLAUDE_CODE_OAUTH_TOKEN \
+        "${model_arguments[@]}" \
         --volume "$claude_state_directory:/claude-home" \
         --volume "$workspace_directory:/workspace:$workspace_mount_mode" \
         --volume "$workspace_directory/.git:/workspace/.git:ro" \
@@ -177,7 +206,7 @@ emit_result() {
     --arg model "$claude_model" \
     --arg repository "$repository_full_name" \
     --arg branch "$branch_name" \
-    --arg baseBranch "$default_branch_name" \
+    --arg baseBranch "$base_branch_name" \
     --arg outcome "$outcome" \
     --arg pushedCommit "$pushed_commit" \
     --arg reason "$reason" \
@@ -208,18 +237,21 @@ if [[ "$requested_command" =~ $n8n_working_directory_prefix_pattern ]]; then
 fi
 read -r -a requested_arguments <<<"$requested_command"
 
-(( ${#requested_arguments[@]} == 4 )) \
-  || fail_with_json_error "usage: implement|rework|review <owner/repository> <claude/branch> <base64-prompt>"
+(( ${#requested_arguments[@]} == 4 || ${#requested_arguments[@]} == 5 )) \
+  || fail_with_json_error "usage: implement|rework|review <owner/repository> <claude/branch> <base64-prompt> [<base>]"
 
 readonly requested_mode="${requested_arguments[0]}"
 readonly repository_full_name="${requested_arguments[1]}"
 readonly branch_name="${requested_arguments[2]}"
 readonly base64_encoded_prompt="${requested_arguments[3]}"
+readonly requested_base_branch="${requested_arguments[4]:-}"
 
 [[ "$requested_mode" == implement || "$requested_mode" == rework || "$requested_mode" == review ]] \
   || fail_with_json_error "unknown mode '$requested_mode'"
 if [[ "$requested_mode" == review ]]; then
   readonly claude_model="$review_model"
+elif [[ "$branch_name" == qwen/* ]]; then
+  readonly claude_model="$local_model"
 else
   readonly claude_model="$implementation_model"
 fi
@@ -227,10 +259,9 @@ fi
   || fail_with_json_error "invalid repository name"
 [[ "$branch_name" =~ $agent_branch_pattern && "$branch_name" != *..* ]] \
   && git check-ref-format --branch "$branch_name" >/dev/null 2>&1 \
-  || fail_with_json_error "branch must look like claude/<name>"
+  || fail_with_json_error "branch must look like claude/<name> or qwen/<name>"
 [[ "$base64_encoded_prompt" =~ $base64_pattern ]] \
   || fail_with_json_error "prompt must be base64-encoded"
-
 mkdir -p "$mirrors_root" "$workspaces_root" "$locks_root"
 
 readonly branch_lock_file="$locks_root/branch--${repository_full_name//\//--}--${branch_name//\//--}.lock"
@@ -245,10 +276,22 @@ update_mirror "$repository_full_name" "$mirror_directory" \
 default_branch_name="$(host_git -C "$mirror_directory" symbolic-ref --short HEAD)"
 readonly default_branch_name
 
+# The PR's base: the default branch, or another agent branch that exists, such
+# as an epic branch.
+base_branch_name="${requested_base_branch:-$default_branch_name}"
+readonly base_branch_name
+if [[ "$base_branch_name" != "$default_branch_name" ]]; then
+  [[ "$base_branch_name" =~ $agent_branch_pattern && "$base_branch_name" != *..* && "$base_branch_name" != "$branch_name" ]] \
+    && git check-ref-format --branch "$base_branch_name" >/dev/null 2>&1 \
+    || fail_with_json_error "base must be the default branch or another claude/ branch"
+  mirror_has_branch "$mirror_directory" "$base_branch_name" \
+    || fail_with_json_error "base branch $base_branch_name does not exist on Forgejo"
+fi
+
 if [[ "$requested_mode" == implement ]]; then
   ! mirror_has_branch "$mirror_directory" "$branch_name" \
     || fail_with_json_error "branch $branch_name already exists on Forgejo"
-  readonly checkout_start_point="origin/$default_branch_name"
+  readonly checkout_start_point="origin/$base_branch_name"
 else
   mirror_has_branch "$mirror_directory" "$branch_name" \
     || fail_with_json_error "branch $branch_name does not exist on Forgejo"
@@ -291,18 +334,25 @@ case "$claude_status" in
   needs-human)
     emit_result "needs-human" "" "$(jq -r '.reason // ""' <<<"$claude_outcome_object")" "$claude_json_output"
     ;;
+  waiting)
+    if [[ "$requested_mode" == implement ]]; then
+      emit_result "waiting" "" "$(jq -r '.reason // ""' <<<"$claude_outcome_object")" "$claude_json_output"
+    else
+      emit_result "needs-human" "" "$(jq -r '.reason // ""' <<<"$claude_outcome_object")" "$claude_json_output"
+    fi
+    ;;
   done)
     commit_message="$(jq -r '.commit_message // ""' <<<"$claude_outcome_object")"
     unresolved_conflict_files="$(files_with_conflict_markers)"
     if [[ -n "$unresolved_conflict_files" ]]; then
       emit_result "unresolved-conflicts" "" \
-        "Conflict markers remain after merging origin/$default_branch_name: ${unresolved_conflict_files//$'\n'/, }" \
+        "Conflict markers remain after merging origin/$base_branch_name: ${unresolved_conflict_files//$'\n'/, }" \
         "$claude_json_output"
     elif [[ -z "$(host_git -C "$workspace_directory" status --porcelain)" ]]; then
       if [[ "$requested_mode" == implement ]]; then
         emit_result "no-changes" "" "Claude reported done but changed no files" "$claude_json_output"
       elif [[ "$(host_git -C "$workspace_directory" rev-parse HEAD)" != "$(host_git -C "$workspace_directory" rev-parse "origin/$branch_name")" ]]; then
-        push_workspace_head "nothing-to-change" "$claude_json_output" "Claude found nothing to change; pushed the merge of origin/$default_branch_name"
+        push_workspace_head "nothing-to-change" "$claude_json_output" "Claude found nothing to change; pushed the merge of origin/$base_branch_name"
       else
         emit_result "nothing-to-change" "" "Claude found nothing to change" "$claude_json_output"
       fi
@@ -310,7 +360,7 @@ case "$claude_status" in
       emit_result "unparseable-result" "" "Claude reported done without a commit_message" "$claude_json_output"
     else
       if [[ "$merge_outcome" == conflicted ]]; then
-        commit_message+=$'\n\n'"Merges origin/$default_branch_name; resolved conflicts in ${merged_conflict_files[*]}."
+        commit_message+=$'\n\n'"Merges origin/$base_branch_name; resolved conflicts in ${merged_conflict_files[*]}."
       fi
       host_git -C "$workspace_directory" add --all
       host_git_as_runner -C "$workspace_directory" commit --quiet --file=- <<<"$commit_message"

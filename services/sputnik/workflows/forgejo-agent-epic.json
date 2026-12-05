@@ -1,0 +1,797 @@
+{
+  "name": "Forgejo agent: Do some scheduling",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "forgejo-agent-epic",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "a718652b-86d1-429c-89d8-06fef3fcfa03",
+      "name": "Forgejo issue event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -368,
+        64
+      ],
+      "webhookId": "2e04579d-8634-4e55-af62-2d4e63e13e18",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "0Et7rMVRVOjIntve",
+          "name": "Forgejo webhook (inbound)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const ownerLogin = 'hsimah';\nconst runnerLogin = 'rodnik';\nconst forgejoApiBaseUrl = 'https://kennl.loft.hsimah.com/api/v1';\n// Sub-issues in flight at once (labelled, being implemented, or with an open PR).\nconst maximumParallelSubIssues = 2;\n\n// Runs when the owner labels an epic (any label change on an issue carrying\n// agent:epic, so re-adding it re-runs the schedule), and when any issue closes:\n// a closed sub-issue may unblock the next ones.\nconst issueEvent = $input.first().json.body ?? {};\nconst issue = issueEvent.issue ?? {};\nconst labelNames = (issue.labels ?? []).map((label) => label.name);\n\nconst isEpicLabelEvent =\n  issueEvent.action === 'label_updated' &&\n  issue.state === 'open' &&\n  labelNames.includes('agent:epic') &&\n  issueEvent.sender?.login === ownerLogin;\nconst isIssueClosed = issueEvent.action === 'closed' && !issue.pull_request;\n\nif (!Number.isInteger(issue.number) || !(isEpicLabelEvent || isIssueClosed)) {\n  return [];\n}\n\nreturn [\n  {\n    json: {\n      ownerLogin,\n      runnerLogin,\n      forgejoApiBaseUrl,\n      maximumParallelSubIssues,\n      repositoryFullName: issueEvent.repository.full_name,\n      issueNumber: issue.number,\n      isEpicLabelEvent,\n    },\n  },\n];\n"
+      },
+      "id": "3cb6a288-ab74-493f-88e6-ef7839a8fa3f",
+      "name": "Read issue event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -128,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Read issue event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read issue event').first().json.repositoryFullName }}/issues/{{ $('Read issue event').first().json.issueNumber }}/blocks",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limit",
+              "value": "50"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d1c97140-4612-455b-804f-d3df944253f9",
+      "name": "Get issues it blocks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        112,
+        64
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// The epic itself, or the open agent:epic issue that the closed issue blocks.\nconst issueEvent = $('Read issue event').first().json;\nconst blockedIssues = $input\n  .all()\n  .map((item) => item.json)\n  .filter((blockedIssue) => Number.isInteger(blockedIssue.number));\n\nconst epicNumber = issueEvent.isEpicLabelEvent\n  ? issueEvent.issueNumber\n  : blockedIssues.find(\n      (blockedIssue) =>\n        blockedIssue.state === 'open' && (blockedIssue.labels ?? []).some((label) => label.name === 'agent:epic'),\n    )?.number;\n\nif (!epicNumber) {\n  return [];\n}\nreturn [{ json: { ...issueEvent, epicNumber, epicBranchName: `claude/epic-${epicNumber}` } }];\n"
+      },
+      "id": "953fc23f-0b72-4a8f-9ba5-c47a8a1d33bc",
+      "name": "Pick epic",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        352,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Pick epic').first().json.forgejoApiBaseUrl }}/repos/{{ $('Pick epic').first().json.repositoryFullName }}/issues/{{ $('Pick epic').first().json.epicNumber }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "e53d8fbb-3936-4e29-86d2-0b7135a14c3f",
+      "name": "Get epic",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        592,
+        64
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Pick epic').first().json.forgejoApiBaseUrl }}/repos/{{ $('Pick epic').first().json.repositoryFullName }}/issues/{{ $('Pick epic').first().json.epicNumber }}/timeline",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limit",
+              "value": "50"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "page",
+                    "value": "={{ $pageCount + 1 }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !Array.isArray($response.body) || $response.body.length < 50 }}",
+              "limitPagesFetched": true,
+              "maxRequests": 20
+            }
+          }
+        }
+      },
+      "id": "a1a027de-757b-4a28-b131-19aa6f31c78f",
+      "name": "Get epic timeline",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        832,
+        64
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Pick epic').first().json.forgejoApiBaseUrl }}/repos/{{ $('Pick epic').first().json.repositoryFullName }}/issues/{{ $('Pick epic').first().json.epicNumber }}/dependencies",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limit",
+              "value": "50"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "755154af-edbe-423e-962b-c9e87f1e5cf3",
+      "name": "Get sub-issues",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1072,
+        64
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Pick epic').first().json.forgejoApiBaseUrl }}/repos/{{ $('Pick epic').first().json.repositoryFullName }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "744e6891-4a8e-4c3f-99cd-2ab1cb4d92bf",
+      "name": "Get repository",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1312,
+        64
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Pick epic').first().json.forgejoApiBaseUrl }}/repos/{{ $('Pick epic').first().json.repositoryFullName }}/pulls",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limit",
+              "value": "50"
+            },
+            {
+              "name": "state",
+              "value": "open"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3ef35b1e-f1f2-4ec8-8b53-03bd171f928e",
+      "name": "List open pull requests",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1552,
+        64
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gate the epic, then emit one item per open sub-issue (its blockers are\n// fetched next), or a single allDone item once every sub-issue is closed.\n// Sub-issues are the issues that block the epic (Forgejo issue dependencies).\nconst epicRequest = $('Pick epic').first().json;\nconst epic = $('Get epic').first().json;\nconst epicTimeline = $('Get epic timeline').all().map((item) => item.json);\nconst subIssues = $('Get sub-issues')\n  .all()\n  .map((item) => item.json)\n  .filter((subIssue) => Number.isInteger(subIssue.number) && !subIssue.pull_request);\nconst epicLabelNames = (epic.labels ?? []).map((label) => label.name);\n\nconst latestEpicLabeller = epicTimeline\n  .filter((timelineEvent) => timelineEvent.type === 'label' && timelineEvent.label?.name === 'agent:epic')\n  .at(-1)?.user?.login;\n\nconst gateFailures = [];\nif (epic.state !== 'open') {\n  gateFailures.push('epic is not open');\n}\nif (epic.user?.login !== epicRequest.ownerLogin) {\n  gateFailures.push(`epic was written by ${epic.user?.login}`);\n}\nif (!epicLabelNames.includes('agent:epic')) {\n  gateFailures.push('agent:epic is not on the epic');\n}\nif (latestEpicLabeller !== epicRequest.ownerLogin) {\n  gateFailures.push(`agent:epic was last added by ${latestEpicLabeller ?? 'nobody'}`);\n}\nif (subIssues.length === 0) {\n  gateFailures.push('nothing blocks the epic, so it has no sub-issues');\n}\nif (gateFailures.length > 0) {\n  console.log(`Epic #${epicRequest.epicNumber} stopped: ${gateFailures.join('; ')}`);\n  return [];\n}\n\nconst openSubIssues = subIssues.filter((subIssue) => subIssue.state === 'open');\nif (openSubIssues.length === 0) {\n  return [{ json: { subIssueNumber: 0, allDone: true } }];\n}\nreturn openSubIssues.map((subIssue) => ({ json: { subIssueNumber: subIssue.number, subIssue, allDone: false } }));\n"
+      },
+      "id": "18220164-4f2a-4b01-a796-d624b9c2282d",
+      "name": "Plan epic",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Pick epic').first().json.forgejoApiBaseUrl }}/repos/{{ $('Pick epic').first().json.repositoryFullName }}/issues/{{ $json.subIssueNumber }}/dependencies",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limit",
+              "value": "50"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "68bafe12-5dd7-4acf-996f-d1b1c8522bfb",
+      "name": "Get sub-issue blockers",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2032,
+        64
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Decide what the epic needs now. Items from \"Plan epic\" and \"Get sub-issue\n// blockers\" are paired by index (the blockers come back as a full response,\n// one item per sub-issue).\nconst epicRequest = $('Pick epic').first().json;\nconst epic = $('Get epic').first().json;\nconst repository = $('Get repository').first().json;\nconst subIssues = $('Get sub-issues')\n  .all()\n  .map((item) => item.json)\n  .filter((subIssue) => Number.isInteger(subIssue.number) && !subIssue.pull_request);\nconst openPullRequests = $('List open pull requests')\n  .all()\n  .map((item) => item.json)\n  .filter((pullRequest) => Number.isInteger(pullRequest.number));\nconst plannedItems = $('Plan epic').all().map((item) => item.json);\nconst blockerResponses = $input.all().map((item) => item.json);\n\nconst allDone = plannedItems.length === 1 && plannedItems[0].allDone;\nconst openPullRequestHeads = new Set(openPullRequests.map((pullRequest) => pullRequest.head?.ref));\nconst labelsOf = (issue) => (issue.labels ?? []).map((label) => label.name);\n\nconst candidates = allDone\n  ? []\n  : plannedItems.map((plannedItem, itemIndex) => {\n      const subIssue = plannedItem.subIssue;\n      const blockerResponse = blockerResponses[itemIndex] ?? {};\n      const blockers = Array.isArray(blockerResponse.body) ? blockerResponse.body : null;\n      const labelNames = labelsOf(subIssue);\n      return {\n        number: subIssue.number,\n        isActive:\n          labelNames.includes('agent:ready') ||\n          labelNames.includes('agent:working') ||\n          ['claude', 'qwen'].some((model) => openPullRequestHeads.has(`${model}/issue-${subIssue.number}`)),\n        isWaitingOnOwner: labelNames.includes('agent:needs-human'),\n        isFromOwner: subIssue.user?.login === epicRequest.ownerLogin,\n        // Unknown blockers (the request failed) count as blocked.\n        isUnblocked: blockers !== null && blockers.every((blocker) => blocker.state === 'closed'),\n      };\n    });\n\nconst activeCount = candidates.filter((candidate) => candidate.isActive).length;\nconst freeSlots = Math.max(0, epicRequest.maximumParallelSubIssues - activeCount);\nconst readyNumbers = candidates\n  .filter((candidate) => !candidate.isActive && !candidate.isWaitingOnOwner && candidate.isFromOwner && candidate.isUnblocked)\n  .map((candidate) => candidate.number)\n  .sort((left, right) => left - right)\n  .slice(0, freeSlots);\n\n// Tick each closed sub-issue in the epic's task list.\nconst closedNumbers = subIssues.filter((subIssue) => subIssue.state === 'closed').map((subIssue) => subIssue.number);\nconst epicBody = String(epic.body ?? '');\nconst tickedEpicBody = closedNumbers.reduce(\n  (body, closedNumber) => body.replace(new RegExp(`^(\\\\s*[-*] \\\\[) \\\\](\\\\s+#${closedNumber}\\\\b)`, 'gm'), '$1x]$2'),\n  epicBody,\n);\n\nconst epicPullRequestIsOpen = openPullRequestHeads.has(epicRequest.epicBranchName);\nconst sortedSubIssues = [...subIssues].sort((left, right) => left.number - right.number);\n\nconsole.log(\n  `Epic #${epicRequest.epicNumber}: ${allDone ? 'all sub-issues closed' : `ready ${readyNumbers.join(', ') || 'none'}; ${activeCount} active`}`,\n);\n\nreturn [\n  {\n    json: {\n      ...epicRequest,\n      defaultBranchName: repository.default_branch,\n      readyNumbers,\n      epicBodyChanged: tickedEpicBody !== epicBody,\n      tickedEpicBody,\n      opensEpicPullRequest: allDone && !epicPullRequestIsOpen,\n      epicPullRequestTitle: `${epic.title} (epic #${epicRequest.epicNumber})`,\n      epicPullRequestBody: [\n        `Closes #${epicRequest.epicNumber}`,\n        `Every part was implemented, reviewed by Claude and merged into \\`${epicRequest.epicBranchName}\\`:`,\n        sortedSubIssues.map((subIssue) => `- #${subIssue.number} ${subIssue.title}`).join('\\n'),\n        '---\\nOpened by rodnik. `agent:review` runs a Claude review of the whole branch; `agent:changes` reworks it.',\n      ].join('\\n\\n'),\n    },\n  },\n];\n\n"
+      },
+      "id": "eb271ffd-a33f-461b-b560-795c5478bb26",
+      "name": "Pick ready",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2272,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Pick epic').first().json.forgejoApiBaseUrl }}/repos/{{ $('Pick epic').first().json.repositoryFullName }}/branches",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ new_branch_name: $json.epicBranchName, old_branch_name: $json.defaultBranchName, old_ref_name: $json.defaultBranchName }) }}",
+        "options": {}
+      },
+      "id": "31e2e41c-13cf-45d8-8b7c-201de1fc1e57",
+      "name": "Create epic branch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2512,
+        -96
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "af23ccb8-fa25-4446-ae81-e55ed53a3ea6",
+              "leftValue": "={{ $('Pick ready').first().json.epicBodyChanged }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4beb53dd-5a6b-42a5-a896-94abe3ad225b",
+      "name": "Task list changed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2752,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $('Pick epic').first().json.forgejoApiBaseUrl }}/repos/{{ $('Pick epic').first().json.repositoryFullName }}/issues/{{ $('Pick epic').first().json.epicNumber }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: $('Pick ready').first().json.tickedEpicBody }) }}",
+        "options": {}
+      },
+      "id": "763fe5ba-3f86-4bf8-bbd8-ecdc30226457",
+      "name": "Tick epic task list",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2992,
+        -176
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Pick ready')\n  .first()\n  .json.readyNumbers.map((subIssueNumber) => ({ json: { subIssueNumber } }));\n"
+      },
+      "id": "5a3afbb4-7588-46b5-9d2a-5afd8846ca94",
+      "name": "Ready sub-issues",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3232,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Pick epic').first().json.forgejoApiBaseUrl }}/repos/{{ $('Pick epic').first().json.repositoryFullName }}/issues/{{ $json.subIssueNumber }}/labels",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: ['agent:ready'] }) }}",
+        "options": {}
+      },
+      "id": "0c498b05-73f2-468d-85ea-04bfb2e14ca3",
+      "name": "Label agent:ready",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3472,
+        -96
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "d7984498-427f-445c-8cbb-abf739d9fad1",
+              "leftValue": "={{ $json.opensEpicPullRequest }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "44e31d18-d395-41d3-a55d-7cc7d99a7410",
+      "name": "Epic done?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2512,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Pick epic').first().json.forgejoApiBaseUrl }}/repos/{{ $('Pick epic').first().json.repositoryFullName }}/pulls",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ head: $json.epicBranchName, base: $json.defaultBranchName, title: $json.epicPullRequestTitle, body: $json.epicPullRequestBody }) }}",
+        "options": {}
+      },
+      "id": "beda5bc9-6d96-4bb7-a907-2b57c1775405",
+      "name": "Open epic pull request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2752,
+        224
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Pick epic').first().json.forgejoApiBaseUrl }}/repos/{{ $('Pick epic').first().json.repositoryFullName }}/issues/{{ $('Open epic pull request').first().json.number }}/labels",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: ['agent:human'] }) }}",
+        "options": {}
+      },
+      "id": "6ffcc7eb-ad1f-4767-8cae-ee9b4579cba6",
+      "name": "Label epic PR agent:human",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2992,
+        224
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Pick epic').first().json.forgejoApiBaseUrl }}/repos/{{ $('Pick epic').first().json.repositoryFullName }}/pulls/{{ $('Open epic pull request').first().json.number }}/requested_reviewers",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ reviewers: [$('Pick epic').first().json.ownerLogin] }) }}",
+        "options": {}
+      },
+      "id": "5e4869f0-3900-4f76-a93b-9c6fc5db96a2",
+      "name": "Request your review",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3232,
+        224
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "executeOnce": true
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Forgejo issue event": {
+      "main": [
+        [
+          {
+            "node": "Read issue event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read issue event": {
+      "main": [
+        [
+          {
+            "node": "Get issues it blocks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get issues it blocks": {
+      "main": [
+        [
+          {
+            "node": "Pick epic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick epic": {
+      "main": [
+        [
+          {
+            "node": "Get epic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get epic": {
+      "main": [
+        [
+          {
+            "node": "Get epic timeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get epic timeline": {
+      "main": [
+        [
+          {
+            "node": "Get sub-issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get sub-issues": {
+      "main": [
+        [
+          {
+            "node": "Get repository",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get repository": {
+      "main": [
+        [
+          {
+            "node": "List open pull requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List open pull requests": {
+      "main": [
+        [
+          {
+            "node": "Plan epic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan epic": {
+      "main": [
+        [
+          {
+            "node": "Get sub-issue blockers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get sub-issue blockers": {
+      "main": [
+        [
+          {
+            "node": "Pick ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick ready": {
+      "main": [
+        [
+          {
+            "node": "Create epic branch",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Epic done?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create epic branch": {
+      "main": [
+        [
+          {
+            "node": "Task list changed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task list changed?": {
+      "main": [
+        [
+          {
+            "node": "Tick epic task list",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ready sub-issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tick epic task list": {
+      "main": [
+        [
+          {
+            "node": "Ready sub-issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready sub-issues": {
+      "main": [
+        [
+          {
+            "node": "Label agent:ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Epic done?": {
+      "main": [
+        [
+          {
+            "node": "Open epic pull request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Open epic pull request": {
+      "main": [
+        [
+          {
+            "node": "Label epic PR agent:human",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Label epic PR agent:human": {
+      "main": [
+        [
+          {
+            "node": "Request your review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {
+    "instanceId": "01bb4c68c6421a0ec676d1bbfa63e87d40f4f167550d0209d039755b4b415e67"
+  },
+  "nodeGroups": [],
+  "tags": []
+}

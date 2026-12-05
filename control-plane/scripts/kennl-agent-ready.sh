@@ -1,24 +1,26 @@
 #!/usr/bin/env bash
 # kennl-agent-ready.sh — make Forgejo repositories ready for the rodnik coding runner
-# (docs/automation/coding-agents.md): copy the agent:* labels from a source
-# repository, creating missing labels and correcting colour, description and
-# exclusivity on existing ones, and give the agent account write access.
+# (docs/automation/coding-agents.md): the agent:* and model:* labels are org labels
+# of a source organisation, which its repositories inherit. Copy them to every
+# other repository, creating missing labels and correcting colour, description
+# and exclusivity on existing ones, and give the agent account write access.
 # Labels only in the target are left alone. Safe to re-run.
 #
 #   control-plane/scripts/kennl-agent-ready.sh [--dry-run] (--all | OWNER/REPO...)
 #
 # --all covers every repository the token can see, except pull mirrors and
 # archived ones. The token (Settings → Applications; scopes read/write issue
-# for labels, read/write repository for collaborators, read user; an admin
+# for labels, read/write repository for collaborators, read organization and
+# user; an admin
 # token sees every repository)
-# comes from KENNL_TOKEN or a prompt. KENNL_URL, KENNL_LABEL_SOURCE
-# (default hsimah-services/listory) and KENNL_AGENT_USER (default rodnik)
+# comes from KENNL_TOKEN or a prompt. KENNL_URL, KENNL_LABEL_ORG
+# (default hsimah-services) and KENNL_AGENT_USER (default rodnik)
 # override the defaults.
 set -euo pipefail
 shopt -s inherit_errexit
 
 URL="${KENNL_URL:-https://kennl.loft.hsimah.com}"
-SOURCE="${KENNL_LABEL_SOURCE:-hsimah-services/listory}"
+LABEL_ORG="${KENNL_LABEL_ORG:-hsimah-services}"
 AGENT="${KENNL_AGENT_USER:-rodnik}"
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 usage="usage: ${0##*/} [--dry-run] (--all | OWNER/REPO...)"
@@ -59,11 +61,12 @@ paged() { # path [jq filter for the array in each page] → one JSON array
 norm='{name, color: (.color | ltrimstr("#") | ascii_downcase), description: (.description // ""), exclusive: (.exclusive // false)}'
 
 # Filter after paging: paged() stops at the first page shorter than 50.
-source_labels="$(paged "repos/${SOURCE}/labels" "[.[] | ${norm}]" | jq -c 'map(select(.name | startswith("agent:")))')"
-[[ "$(jq length <<< "$source_labels")" -gt 0 ]] || die "${SOURCE} has no agent:* labels"
+source_labels="$(paged "orgs/${LABEL_ORG}/labels" "[.[] | ${norm}]" | jq -c 'map(select(.name | startswith("agent:") or startswith("model:")))')"
+[[ "$(jq length <<< "$source_labels")" -gt 0 ]] || die "organisation ${LABEL_ORG} has no agent:* or model:* labels"
 
 if $all; then
-  repos_json="$(paged repos/search '[.data[] | select((.mirror or .archived) | not) | .full_name]')"
+  # Filter after paging, as for labels: a page short of mirrors would end paging early.
+  repos_json="$(paged repos/search '.data' | jq -c '[.[] | select((.mirror or .archived) | not) | .full_name]')"
   mapfile -t repos < <(jq -r '.[]' <<< "$repos_json")
 else
   repos=("$@")
@@ -74,7 +77,7 @@ for repo in "${repos[@]}"; do
   [[ "$repo" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "not OWNER/REPO: $repo"
   echo "== ${repo}"
 
-  if [[ "$repo" != "$SOURCE" ]]; then
+  if [[ "${repo%%/*}" != "$LABEL_ORG" ]]; then
     target_labels="$(paged "repos/${repo}/labels" "[.[] | {id} + ${norm}]")"
     while IFS= read -r want; do
       name="$(jq -r .name <<< "$want")"

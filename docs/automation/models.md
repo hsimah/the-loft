@@ -13,7 +13,7 @@ Candidates from the second-brain proposal. The OCR, embedding and 35B text model
 | Summaries, tags, links, routing, reports, chat tools | Qwen3.6-35B-A3B (UD-Q4_K_XL, Apache 2.0), configured and resident | ~22 GB | All |
 | Embeddings | embeddinggemma 300M (Q8_0, Gemma terms), configured and always loaded | < 1 GB | Paperless chat and suggestions, later wiki search |
 | Speech to text | whisper large-v3-turbo through whisper.cpp | ~2 GB | Reels, voice notes |
-| Heavy questions; coding (deferred) | gpt-oss-120b or Qwen3.5-122B-A10B, on demand | 59–71 GiB | Open WebUI, [coding agents](coding-agents.md) |
+| Heavy questions; coding comparison runs (`model:qwen`) | gpt-oss-120b or Qwen3.5-122B-A10B, on demand | 59–71 GiB | Open WebUI, [coding agents](coding-agents.md) |
 
 Avoid models with research-only licences, such as Nanonets-OCR2-3B. Small OCR models (~1B) now top OmniDocBench ([overview](https://blog.roboflow.com/best-open-source-ocr-models/)), cheap enough to re-read the whole archive.
 
@@ -28,7 +28,7 @@ Avoid models with research-only licences, such as Nanonets-OCR2-3B. Small OCR mo
 
 ## Sharing the GPU
 
-Household work has the GPU; local coding is deferred (D18).
+Household work has the GPU. Qwen3.5-122B also implements issues labelled `model:qwen` ([coding agents](coding-agents.md)); there is no schedule yet for when those runs may use the GPU (D18).
 
 - **Residency.** The household set (35B text, OCR, embeddings; ~26 GB plus context) is always loaded. A large model must fit beside it in the 108 GiB GTT. Measured 2026-10-29: the 35B text model plus gpt-oss-120b uses 84 GiB; the whole household set plus Qwen3.5-122B uses 101 GiB. The 27B vision model, when added, goes in the `large` group.
 - **Large models** load on demand and evict each other, never the household set.

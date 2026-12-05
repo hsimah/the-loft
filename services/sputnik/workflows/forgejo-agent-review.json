@@ -26,7 +26,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const ownerLogin = 'hsimah';\nconst runnerLogin = 'rodnik';\nconst forgejoApiBaseUrl = 'https://kennl.loft.hsimah.com/api/v1';\nconst maximumReviewRounds = 3;\nconst trustedLabellers = [ownerLogin, runnerLogin];\n\nconst labelEvent = $input.first().json.body ?? {};\nconst pullRequest = labelEvent.pull_request ?? {};\nconst labelNames = (pullRequest.labels ?? []).map((label) => label.name);\n\nconst isReviewRequestFromTrustedLabeller =\n  labelEvent.action === 'label_updated' &&\n  Number.isInteger(pullRequest.number) &&\n  labelNames.includes('agent:review') &&\n  !labelNames.includes('agent:reviewing') &&\n  trustedLabellers.includes(labelEvent.sender?.login);\n\nif (!isReviewRequestFromTrustedLabeller) {\n  return [];\n}\n\nreturn [\n  {\n    json: {\n      ownerLogin,\n      runnerLogin,\n      trustedLabellers,\n      forgejoApiBaseUrl,\n      maximumReviewRounds,\n      repositoryFullName: labelEvent.repository.full_name,\n      pullRequestNumber: pullRequest.number,\n    },\n  },\n];\n"
+        "jsCode": "const ownerLogin = 'hsimah';\nconst runnerLogin = 'rodnik';\nconst forgejoApiBaseUrl = 'https://kennl.loft.hsimah.com/api/v1';\nconst maximumReviewRounds = 10;\nconst trustedLabellers = [ownerLogin, runnerLogin];\n\nconst labelEvent = $input.first().json.body ?? {};\nconst pullRequest = labelEvent.pull_request ?? {};\nconst labelNames = (pullRequest.labels ?? []).map((label) => label.name);\n\nconst isReviewRequestFromTrustedLabeller =\n  labelEvent.action === 'label_updated' &&\n  Number.isInteger(pullRequest.number) &&\n  labelNames.includes('agent:review') &&\n  !labelNames.includes('agent:reviewing') &&\n  trustedLabellers.includes(labelEvent.sender?.login);\n\nif (!isReviewRequestFromTrustedLabeller) {\n  return [];\n}\n\nreturn [\n  {\n    json: {\n      ownerLogin,\n      runnerLogin,\n      trustedLabellers,\n      forgejoApiBaseUrl,\n      maximumReviewRounds,\n      repositoryFullName: labelEvent.repository.full_name,\n      pullRequestNumber: pullRequest.number,\n    },\n  },\n];\n\n"
       },
       "id": "6d840985-4c60-428d-a30c-e29eb4415999",
       "name": "Read PR label event",
@@ -68,16 +68,31 @@
         "queryParameters": {
           "parameters": [
             {
-              "name": "since",
-              "value": "={{ new Date(Date.now() - 15 * 60 * 1000).toISOString() }}"
-            },
-            {
               "name": "limit",
               "value": "50"
             }
           ]
         },
-        "options": {}
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "page",
+                    "value": "={{ $pageCount + 1 }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !Array.isArray($response.body) || $response.body.length < 50 }}",
+              "limitPagesFetched": true,
+              "maxRequests": 20
+            }
+          }
+        }
       },
       "id": "a715fb7f-eae6-4503-ad63-0e6e0464bc89",
       "name": "Get PR timeline",
@@ -155,7 +170,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const labelEvent = $('Read PR label event').first().json;\nconst pullRequest = $('Get pull request').first().json;\nconst timelineEvents = $('Get PR timeline').all().map((item) => item.json);\nconst earlierRunnerReviews = $('Get PR reviews')\n  .all()\n  .map((item) => item.json)\n  .filter((review) => review.user?.login === labelEvent.runnerLogin);\nconst linkedIssue = $input.first().json;\nconst currentLabelNames = (pullRequest.labels ?? []).map((label) => label.name);\n\nconst latestReviewLabeller = timelineEvents\n  .filter((timelineEvent) => timelineEvent.type === 'label' && timelineEvent.label?.name === 'agent:review')\n  .at(-1)?.user?.login;\n\nconst gateFailures = [];\nif (pullRequest.state !== 'open' || pullRequest.merged) {\n  gateFailures.push('pull request is not open');\n}\nif (!String(pullRequest.head?.ref ?? '').startsWith('claude/')) {\n  gateFailures.push(`head branch ${pullRequest.head?.ref} is not a claude/ branch`);\n}\nif (pullRequest.head?.repo?.full_name !== labelEvent.repositoryFullName) {\n  gateFailures.push('head branch lives in another repository');\n}\nif (!currentLabelNames.includes('agent:review')) {\n  gateFailures.push('agent:review is no longer on the pull request');\n}\nif (currentLabelNames.includes('agent:reviewing')) {\n  gateFailures.push('pull request is already being reviewed');\n}\nif (!labelEvent.trustedLabellers.includes(latestReviewLabeller)) {\n  gateFailures.push(`agent:review was last added by ${latestReviewLabeller ?? 'nobody'}`);\n}\n\nif (gateFailures.length > 0) {\n  console.log(`Review gate stopped #${labelEvent.pullRequestNumber}: ${gateFailures.join('; ')}`);\n  return [];\n}\n\nconst reviewRound = earlierRunnerReviews.length + 1;\nconst reviewRoundsExhausted = reviewRound > labelEvent.maximumReviewRounds;\nconst linkedIssueIsFromOwner =\n  Number.isInteger(linkedIssue.number) && linkedIssue.user?.login === labelEvent.ownerLogin;\nconst handoffLabelNames = ['agent:review', 'agent:ci', 'agent:changes', 'agent:human', 'agent:needs-human'];\nconst unrelatedLabelNames = currentLabelNames.filter((labelName) => !handoffLabelNames.includes(labelName));\n\nreturn [\n  {\n    json: {\n      ...labelEvent,\n      headBranchName: pullRequest.head.ref,\n      headSha: pullRequest.head.sha,\n      baseBranchName: pullRequest.base.ref,\n      pullRequestTitle: pullRequest.title,\n      reviewRound,\n      reviewRoundsExhausted,\n      linkedIssueText: linkedIssueIsFromOwner\n        ? `Issue #${linkedIssue.number}: ${linkedIssue.title}\\n\\n${linkedIssue.body ?? ''}`\n        : '',\n      earlierReviewBodies: earlierRunnerReviews.map((review) => review.body ?? ''),\n      claimedLabelNames: reviewRoundsExhausted\n        ? [...unrelatedLabelNames, 'agent:needs-human']\n        : [...unrelatedLabelNames, 'agent:reviewing'],\n    },\n  },\n];\n\n"
+        "jsCode": "const labelEvent = $('Read PR label event').first().json;\nconst pullRequest = $('Get pull request').first().json;\nconst timelineEvents = $('Get PR timeline').all().map((item) => item.json);\nconst earlierRunnerReviews = $('Get PR reviews')\n  .all()\n  .map((item) => item.json)\n  .filter((review) => review.user?.login === labelEvent.runnerLogin);\nconst linkedIssue = $('Get linked issue').first().json;\nconst linkedIssueComments = Number.isInteger(linkedIssue.number)\n  ? $input.all().map((item) => item.json).filter((comment) => comment.user?.login)\n  : [];\nconst currentLabelNames = (pullRequest.labels ?? []).map((label) => label.name);\n\nconst latestReviewLabeller = timelineEvents\n  .filter((timelineEvent) => timelineEvent.type === 'label' && timelineEvent.label?.name === 'agent:review')\n  .at(-1)?.user?.login;\n\nconst gateFailures = [];\nif (pullRequest.state !== 'open' || pullRequest.merged) {\n  gateFailures.push('pull request is not open');\n}\nif (!String(pullRequest.head?.ref ?? '').startsWith('claude/')) {\n  gateFailures.push(`head branch ${pullRequest.head?.ref} is not a claude/ branch`);\n}\nif (pullRequest.head?.repo?.full_name !== labelEvent.repositoryFullName) {\n  gateFailures.push('head branch lives in another repository');\n}\nif (!currentLabelNames.includes('agent:review')) {\n  gateFailures.push('agent:review is no longer on the pull request');\n}\nif (currentLabelNames.includes('agent:reviewing')) {\n  gateFailures.push('pull request is already being reviewed');\n}\nif (!labelEvent.trustedLabellers.includes(latestReviewLabeller)) {\n  gateFailures.push(`agent:review was last added by ${latestReviewLabeller ?? 'nobody'}`);\n}\n\nif (gateFailures.length > 0) {\n  console.log(`Review gate stopped #${labelEvent.pullRequestNumber}: ${gateFailures.join('; ')}`);\n  return [];\n}\n\n// Rounds count from the owner's latest interaction: any PR timeline event\n// (comment, review, label, push) or a comment on the linked issue. The owner\n// stepping in resets the count, so only unattended agent loops hit the cap.\nconst timeOf = (value) => {\n  const parsed = Date.parse(value ?? '');\n  return Number.isNaN(parsed) ? 0 : parsed;\n};\nconst latestOwnerInteraction = Math.max(\n  0,\n  ...timelineEvents\n    .filter((timelineEvent) => timelineEvent.user?.login === labelEvent.ownerLogin)\n    .map((timelineEvent) => timeOf(timelineEvent.updated_at ?? timelineEvent.created_at)),\n  ...linkedIssueComments\n    .filter((comment) => comment.user.login === labelEvent.ownerLogin)\n    .map((comment) => timeOf(comment.updated_at ?? comment.created_at)),\n);\nconst reviewsSinceOwner = earlierRunnerReviews.filter((review) => timeOf(review.submitted_at) > latestOwnerInteraction);\nconst reviewRound = reviewsSinceOwner.length + 1;\nconst reviewRoundsExhausted = reviewRound > labelEvent.maximumReviewRounds;\nconst linkedIssueIsFromOwner =\n  Number.isInteger(linkedIssue.number) && linkedIssue.user?.login === labelEvent.ownerLogin;\nconst handoffLabelNames = ['agent:review', 'agent:ci', 'agent:changes', 'agent:human', 'agent:needs-human'];\nconst unrelatedLabelNames = currentLabelNames.filter((labelName) => !handoffLabelNames.includes(labelName));\n\nreturn [\n  {\n    json: {\n      ...labelEvent,\n      headBranchName: pullRequest.head.ref,\n      headSha: pullRequest.head.sha,\n      baseBranchName: pullRequest.base.ref,\n      pullRequestTitle: pullRequest.title,\n      reviewRound,\n      reviewRoundsExhausted,\n      linkedIssueText: linkedIssueIsFromOwner\n        ? `Issue #${linkedIssue.number}: ${linkedIssue.title}\\n\\n${linkedIssue.body ?? ''}`\n        : '',\n      earlierReviewBodies: earlierRunnerReviews.map((review) => review.body ?? ''),\n      claimedLabelNames: reviewRoundsExhausted\n        ? [...unrelatedLabelNames, 'agent:needs-human']\n        : [...unrelatedLabelNames, 'agent:reviewing'],\n    },\n  },\n];\n\n\n"
       },
       "id": "13d4823d-d98c-4179-8eb5-ff52023c5ce4",
       "name": "Check review gate",
@@ -460,7 +475,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ body: 'Stopped after ' + $json.maximumReviewRounds + ' review rounds (Claude reviews and CI failures) without approval. Over to you.' }) }}",
+        "jsonBody": "={{ JSON.stringify({ body: 'Stopped after ' + $json.maximumReviewRounds + ' review rounds (Claude reviews and CI failures) without approval since your last comment, review or label. Over to you: any of those resets the count.' }) }}",
         "options": {}
       },
       "id": "1d2c1f38-c570-4ae2-be9c-0f5c81146e72",
@@ -875,7 +890,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// A CI failure is posted as a rodnik review, so it counts as a review round and\n// rework reads it as the latest review. The marker lets the Claude review skip\n// these when it lists its own earlier reviews.\nconst gatePassed = $('Check review gate').first().json;\nconst ciStatus = $('Read CI status').first().json;\nconst failedSteps = $('Pick failed steps').all().map((item) => item.json);\nconst stepLogs = $input.all().map((item) => item.json);\n\nconst maximumLogLines = 120;\nconst maximumLogCharacters = 6000;\nconst timestampPrefix = /^\\d{4}-\\d{2}-\\d{2}T[0-9:.]+Z ?/;\n\nconst lastLinesOf = (rawLog) => {\n  const logLines = String(rawLog)\n    .split('\\n')\n    .map((logLine) => logLine.replace(timestampPrefix, ''))\n    .filter((logLine) => logLine.trim() !== '');\n  const tail = logLines.slice(-maximumLogLines).join('\\n');\n  return tail.slice(-maximumLogCharacters).replace(/`{4,}/g, '```');\n};\n\nconst failureSections = failedSteps\n  .map((failedStep, stepIndex) => {\n    if (!failedStep.jobId) {\n      return '';\n    }\n    const stepLog = stepLogs[stepIndex] ?? {};\n    const logTail = typeof stepLog.data === 'string' && !stepLog.error ? lastLinesOf(stepLog.data) : '';\n    const heading = failedStep.stepName ? `${failedStep.jobName} → ${failedStep.stepName}` : failedStep.jobName;\n    const logLink = failedStep.jobUrl ? `[Full log](${failedStep.jobUrl})\\n\\n` : '';\n    const logBlock = logTail ? `\\`\\`\\`\\`text\\n${logTail}\\n\\`\\`\\`\\`` : '_The log could not be fetched._';\n    return `### ${heading}\\n\\n${logLink}${logBlock}`;\n  })\n  .filter(Boolean);\n\nif (failureSections.length === 0) {\n  failureSections.push(\n    ciStatus.failedStatuses\n      .map((status) => `- **${status.context}**: ${status.description || 'failed'}${status.targetUrl ? ` ([details](${status.targetUrl}))` : ''}`)\n      .join('\\n') || '_No failed job could be found; check the commit status on Forgejo._',\n  );\n}\n\nconst reviewBody = [\n  '<!-- agent:ci-failure -->',\n  `**CI failed, round ${gatePassed.reviewRound} of ${gatePassed.maximumReviewRounds}: changes needed**`,\n  `Commit \\`${gatePassed.headSha.slice(0, 7)}\\`. Fix these failures; CI runs again after the push.`,\n  ...failureSections,\n].join('\\n\\n');\n\nreturn [{ json: { reviewBody, finalLabelNames: ciStatus.ciFailedLabelNames } }];\n"
+        "jsCode": "// A CI failure is posted as a rodnik review, so it counts as a review round and\n// rework reads it as the latest review. The marker lets the Claude review skip\n// these when it lists its own earlier reviews.\nconst gatePassed = $('Check review gate').first().json;\nconst ciStatus = $('Read CI status').first().json;\nconst failedSteps = $('Pick failed steps').all().map((item) => item.json);\nconst stepLogs = $input.all().map((item) => item.json);\n\nconst maximumLogLines = 120;\nconst maximumLogCharacters = 6000;\nconst timestampPrefix = /^\\d{4}-\\d{2}-\\d{2}T[0-9:.]+Z ?/;\n\nconst lastLinesOf = (rawLog) => {\n  const logLines = String(rawLog)\n    .split('\\n')\n    .map((logLine) => logLine.replace(timestampPrefix, ''))\n    .filter((logLine) => logLine.trim() !== '');\n  const tail = logLines.slice(-maximumLogLines).join('\\n');\n  return tail.slice(-maximumLogCharacters).replace(/`{4,}/g, '```');\n};\n\nconst failureSections = failedSteps\n  .map((failedStep, stepIndex) => {\n    if (!failedStep.jobId) {\n      return '';\n    }\n    const stepLog = stepLogs[stepIndex] ?? {};\n    const logTail = typeof stepLog.data === 'string' && !stepLog.error ? lastLinesOf(stepLog.data) : '';\n    const heading = failedStep.stepName ? `${failedStep.jobName} → ${failedStep.stepName}` : failedStep.jobName;\n    const logLink = failedStep.jobUrl ? `[Full log](${failedStep.jobUrl})\\n\\n` : '';\n    const logBlock = logTail ? `\\`\\`\\`\\`text\\n${logTail}\\n\\`\\`\\`\\`` : '_The log could not be fetched._';\n    return `### ${heading}\\n\\n${logLink}${logBlock}`;\n  })\n  .filter(Boolean);\n\nif (failureSections.length === 0) {\n  failureSections.push(\n    ciStatus.failedStatuses\n      .map((status) => `- **${status.context}**: ${status.description || 'failed'}${status.targetUrl ? ` ([details](${status.targetUrl}))` : ''}`)\n      .join('\\n') || '_No failed job could be found; check the commit status on Forgejo._',\n  );\n}\n\n// The same commit failing twice means rework already looked and changed\n// nothing (a flaky job, or a failure Claude cannot fix). Hand over instead of\n// looping rework → review on an unchanged commit.\nconst ciFailureMarker = '<!-- agent:ci-failure -->';\nconst latestRunnerReview = $('Get PR reviews')\n  .all()\n  .map((item) => item.json)\n  .filter((review) => review.user?.login === gatePassed.runnerLogin)\n  .at(-1);\nconst failedBeforeOnThisCommit =\n  String(latestRunnerReview?.body ?? '').startsWith(ciFailureMarker) && latestRunnerReview?.commit_id === gatePassed.headSha;\n\nconst reviewBody = [\n  ciFailureMarker,\n  failedBeforeOnThisCommit\n    ? `**CI failed again on the same commit, round ${gatePassed.reviewRound} of ${gatePassed.maximumReviewRounds}: over to you**`\n    : `**CI failed, round ${gatePassed.reviewRound} of ${gatePassed.maximumReviewRounds}: changes needed**`,\n  failedBeforeOnThisCommit\n    ? `Commit \\`${gatePassed.headSha.slice(0, 7)}\\` failed before and rework changed nothing. If the job is flaky, re-run it and add \\`agent:review\\`; otherwise comment what to fix and add \\`agent:changes\\`.`\n    : `Commit \\`${gatePassed.headSha.slice(0, 7)}\\`. Fix these failures; CI runs again after the push.`,\n  ...failureSections,\n].join('\\n\\n');\n\nconst finalLabelNames = failedBeforeOnThisCommit\n  ? [...ciStatus.ciFailedLabelNames.filter((labelName) => labelName !== 'agent:changes'), 'agent:needs-human']\n  : ciStatus.ciFailedLabelNames;\n\nreturn [{ json: { reviewBody, finalLabelNames } }];\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -938,6 +953,30 @@
           "name": "Forgejo credential (rodnik)"
         }
       }
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Read PR label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read PR label event').first().json.repositoryFullName }}/issues/{{ $('Get linked issue').first().json.number ?? 0 }}/comments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "1f96fe1b-bb40-4f07-aeca-6c483e98da40",
+      "name": "Get linked issue comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "position": [
+        832,
+        496
+      ]
     }
   ],
   "pinData": {},
@@ -1001,7 +1040,7 @@
       "main": [
         [
           {
-            "node": "Check review gate",
+            "node": "Get linked issue comments",
             "type": "main",
             "index": 0
           }
@@ -1361,6 +1400,17 @@
         [
           {
             "node": "Set agent:changes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get linked issue comments": {
+      "main": [
+        [
+          {
+            "node": "Check review gate",
             "type": "main",
             "index": 0
           }

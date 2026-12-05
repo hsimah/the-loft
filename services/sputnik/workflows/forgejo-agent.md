@@ -5,8 +5,8 @@ n8n workflows that run Claude Code on Forgejo issues and pull requests, driven b
 | Workflow | Webhook path | Trigger | Runs | Then |
 |---|---|---|---|---|
 | [coding](forgejo-agent-coding.json) | `forgejo-issue-label` | `agent:ready` on an open issue | `implement` on `claude/issue-<n>` | Opens a PR labelled `agent:review` and links it on the issue; on failure, comments and labels the issue `agent:needs-human` |
-| [review](forgejo-agent-review.json) | `forgejo-pull-request-label` | `agent:review` on an open PR from a `claude/` branch in the same repository | [CI gate](#ci-gate), then `review` (read-only) | Posts the review; `agent:human` and a review request to you on approve, `agent:changes` on changes, `agent:needs-human` on a bad verdict or after 3 rounds |
-| [rework](forgejo-agent-rework.json) | `forgejo-pull-request-rework` | `agent:changes` on an open PR from a `claude/` branch in the same repository, with a `rodnik` review (Claude or CI) or your comments to act on | `rework` on the PR's branch, after merging the default branch in ([conflicts](#conflicts)) | Comments the pushed commit and relabels `agent:review`; also `agent:review` when Claude finds nothing to change (a clean merge is still pushed); otherwise `agent:needs-human` |
+| [review](forgejo-agent-review.json) | `forgejo-pull-request-label` | `agent:review` on an open PR from a `claude/` branch in the same repository | [CI gate](#ci-gate), then `review` (read-only) | Posts the review; `agent:human` and a review request to you on approve, `agent:changes` on changes, `agent:needs-human` on a bad verdict or at the [round limit](#rounds) |
+| [rework](forgejo-agent-rework.json) | `forgejo-pull-request-rework` | `agent:changes` on an open PR from a `claude/` branch in the same repository, with a `rodnik` review (Claude or CI) or your comments to act on | [CI check](#ci-gate), then `rework` on the PR's branch, after merging the default branch in ([conflicts](#conflicts)) | Comments the pushed commit and relabels `agent:review`; also `agent:review` when Claude finds nothing to change (a clean merge is still pushed); otherwise `agent:needs-human` |
 | [ci](forgejo-agent-ci.json) | `forgejo-action-run` | A finished Actions run on the head commit of a PR at `agent:ci` | nothing | Relabels `agent:review` once a status failed or none is pending |
 
 `agent:working` (issue and rework) and `agent:reviewing` (review) mark a run in progress, and a second event while one is on is ignored. `agent:ci` marks a PR waiting for CI.
@@ -17,12 +17,14 @@ Claude cannot run tests in its sandbox; the repository's Forgejo Actions do. Bef
 
 - **No statuses:** reviews, telling Claude no CI ran.
 - **Pending:** swaps `agent:review` for `agent:ci` and stops. The ci workflow requeues it when a run finishes; the review workflow also rechecks once after parking, so a run that ends in between is not missed.
-- **Failed** (any `failure` or `error`, even with others pending): no Claude run. Fetches the failed step's log of up to three failed jobs (`actions/runs?head_sha`, `runs/{id}/jobs`, `jobs/{id}`, `jobs/{id}/logs?step=N`; Forgejo 16+) and posts the last 120 lines as a `rodnik` review, then sets `agent:changes`. The review counts as a round and is what rework acts on; Claude's own review skips it by its `<!-- agent:ci-failure -->` marker.
+- **Failed** (any `failure` or `error`, even with others pending): no Claude run. Fetches the failed step's log of up to three failed jobs (`actions/runs?head_sha`, `runs/{id}/jobs`, `jobs/{id}`, `jobs/{id}/logs?step=N`; Forgejo 16+) and posts the last 120 lines as a `rodnik` review, then sets `agent:changes`. The review counts as a round and is what rework acts on; Claude's own review skips it by its `<!-- agent:ci-failure -->` marker. If the latest `rodnik` review already reported a CI failure on the same commit, rework changed nothing, so the PR goes to `agent:needs-human` instead of looping.
 - **Passed:** reviews, with the passed checks in the prompt.
 
 A PR stays at `agent:ci` while the runner is down or a job never finishes. Remove `agent:ci` and add `agent:review` to retry.
 
-A flaky failure goes to rework like any other. Re-run CI; once it passes, rework finds nothing to change and returns the PR to review.
+Rework reads the head commit's status too, and puts it in the prompt. When the latest `rodnik` review is a CI failure and you have not commented since, it skips Claude: a pass goes straight back to `agent:review`, a run in progress parks at `agent:ci`.
+
+A flaky failure: re-run the job, then add `agent:review` (or `agent:changes`; either reaches review without a Claude rework once CI passes).
 
 ## Conflicts
 
@@ -31,7 +33,11 @@ Another PR landing never blocks a branch. Review ignores whether the PR is merge
 - **Clean:** a merge commit, then Claude's change on top.
 - **Conflicted:** the markers stay in the working tree and the prompt starts with the conflicted files. Claude resolves them alongside the review feedback, and the host commits one merge commit. If a marker remains, nothing is pushed and the PR goes to `agent:needs-human` (`unresolved-conflicts`).
 
-A merge is not a review round. An approved PR that conflicts later: add `agent:changes`; rework resolves it.
+A merge is not a review round. An approved PR that falls behind: **Update branch** (merge) on the PR; no Claude run. If that reports a conflict, add `agent:changes`; rework resolves it.
+
+## Rounds
+
+A round is a `rodnik` review: Claude's, or a CI failure. Review stops at `agent:needs-human` after 10 rounds without approval. Rounds count only since your latest interaction: any event of yours on the PR timeline (comment, review, label, push) or a comment on the linked issue. Stepping in resets the count; only an unattended loop hits the limit. The limit is `maximumReviewRounds` in the review workflow's first Code node.
 
 ## Gates
 

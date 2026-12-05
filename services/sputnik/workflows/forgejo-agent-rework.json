@@ -73,7 +73,26 @@
             }
           ]
         },
-        "options": {}
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "page",
+                    "value": "={{ $pageCount + 1 }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !Array.isArray($response.body) || $response.body.length < 50 }}",
+              "limitPagesFetched": true,
+              "maxRequests": 20
+            }
+          }
+        }
       },
       "id": "e6528db9-bf83-4f22-876a-bc9d66ca760d",
       "name": "Get PR timeline",
@@ -176,7 +195,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const labelEvent = $('Read rework label event').first().json;\nconst pullRequest = $('Get pull request').first().json;\nconst timelineEvents = $('Get PR timeline').all().map((item) => item.json);\nconst runnerReviews = $('Get PR reviews')\n  .all()\n  .map((item) => item.json)\n  .filter((review) => review.user?.login === labelEvent.runnerLogin);\nconst linkedIssue = $('Get linked issue').first().json;\nconst trustedCommenters = [labelEvent.ownerLogin, labelEvent.runnerLogin];\nconst linkedIssueComments = $input\n  .all()\n  .map((item) => item.json)\n  .filter((comment) => trustedCommenters.includes(comment.user?.login))\n  .map((comment) => `--- ${comment.user.login}, ${comment.created_at} ---\\n${String(comment.body ?? '').trim()}`)\n  .join('\\n\\n');\nconst currentLabelNames = (pullRequest.labels ?? []).map((label) => label.name);\n\nconst latestChangesLabeller = timelineEvents\n  .filter((timelineEvent) => timelineEvent.type === 'label' && timelineEvent.label?.name === 'agent:changes')\n  .at(-1)?.user?.login;\n\nconst latestRunnerReview = runnerReviews.at(-1);\nconst feedbackSince = latestRunnerReview?.submitted_at ? Date.parse(latestRunnerReview.submitted_at) : 0;\nconst ownerFeedback = timelineEvents\n  .filter((timelineEvent) => ['comment', 'review', 'code'].includes(timelineEvent.type))\n  .filter((timelineEvent) => timelineEvent.user?.login === labelEvent.ownerLogin)\n  .filter((timelineEvent) => Date.parse(timelineEvent.created_at ?? 0) > feedbackSince)\n  .map((timelineEvent) => String(timelineEvent.body ?? '').trim())\n  .filter(Boolean);\n\nconst gateFailures = [];\nif (pullRequest.state !== 'open' || pullRequest.merged) {\n  gateFailures.push('pull request is not open');\n}\nif (!String(pullRequest.head?.ref ?? '').startsWith('claude/')) {\n  gateFailures.push(`head branch ${pullRequest.head?.ref} is not a claude/ branch`);\n}\nif (pullRequest.head?.repo?.full_name !== labelEvent.repositoryFullName) {\n  gateFailures.push('head branch lives in another repository');\n}\nif (!currentLabelNames.includes('agent:changes')) {\n  gateFailures.push('agent:changes is no longer on the pull request');\n}\nif (currentLabelNames.includes('agent:working')) {\n  gateFailures.push('pull request is already being reworked');\n}\nif (!labelEvent.trustedLabellers.includes(latestChangesLabeller)) {\n  gateFailures.push(`agent:changes was last added by ${latestChangesLabeller ?? 'nobody'}`);\n}\nif (!latestRunnerReview && ownerFeedback.length === 0) {\n  gateFailures.push('there is no review or comment to act on');\n}\n\nif (gateFailures.length > 0) {\n  console.log(`Rework gate stopped #${labelEvent.pullRequestNumber}: ${gateFailures.join('; ')}`);\n  return [];\n}\n\nconst linkedIssueIsFromOwner =\n  Number.isInteger(linkedIssue.number) && linkedIssue.user?.login === labelEvent.ownerLogin;\nconst handoffLabelNames = ['agent:review', 'agent:ci', 'agent:changes', 'agent:human', 'agent:needs-human'];\nconst unrelatedLabelNames = currentLabelNames.filter((labelName) => !handoffLabelNames.includes(labelName));\n\nreturn [\n  {\n    json: {\n      ...labelEvent,\n      headBranchName: pullRequest.head.ref,\n      baseBranchName: pullRequest.base.ref,\n      linkedIssueText: linkedIssueIsFromOwner\n        ? `Issue #${linkedIssue.number}: ${linkedIssue.title}\\n\\n${linkedIssue.body ?? ''}`\n        : '',\n      linkedIssueComments: linkedIssueIsFromOwner ? linkedIssueComments : '',\n      latestClaudeReview: latestRunnerReview?.body ?? '',\n      ownerFeedback,\n      claimedLabelNames: [...unrelatedLabelNames, 'agent:working'],\n    },\n  },\n];\n\n\n"
+        "jsCode": "const labelEvent = $('Read rework label event').first().json;\nconst pullRequest = $('Get pull request').first().json;\nconst timelineEvents = $('Get PR timeline').all().map((item) => item.json);\nconst runnerReviews = $('Get PR reviews')\n  .all()\n  .map((item) => item.json)\n  .filter((review) => review.user?.login === labelEvent.runnerLogin);\nconst linkedIssue = $('Get linked issue').first().json;\nconst trustedCommenters = [labelEvent.ownerLogin, labelEvent.runnerLogin];\nconst linkedIssueComments = $('Get linked issue comments')\n  .all()\n  .map((item) => item.json)\n  .filter((comment) => trustedCommenters.includes(comment.user?.login))\n  .map((comment) => `--- ${comment.user.login}, ${comment.created_at} ---\\n${String(comment.body ?? '').trim()}`)\n  .join('\\n\\n');\nconst currentLabelNames = (pullRequest.labels ?? []).map((label) => label.name);\n\nconst latestChangesLabeller = timelineEvents\n  .filter((timelineEvent) => timelineEvent.type === 'label' && timelineEvent.label?.name === 'agent:changes')\n  .at(-1)?.user?.login;\n\nconst latestRunnerReview = runnerReviews.at(-1);\nconst feedbackSince = latestRunnerReview?.submitted_at ? Date.parse(latestRunnerReview.submitted_at) : 0;\nconst ownerFeedback = timelineEvents\n  .filter((timelineEvent) => ['comment', 'review', 'code'].includes(timelineEvent.type))\n  .filter((timelineEvent) => timelineEvent.user?.login === labelEvent.ownerLogin)\n  .filter((timelineEvent) => Date.parse(timelineEvent.created_at ?? 0) > feedbackSince)\n  .map((timelineEvent) => String(timelineEvent.body ?? '').trim())\n  .filter(Boolean);\n\nconst gateFailures = [];\nif (pullRequest.state !== 'open' || pullRequest.merged) {\n  gateFailures.push('pull request is not open');\n}\nif (!String(pullRequest.head?.ref ?? '').startsWith('claude/')) {\n  gateFailures.push(`head branch ${pullRequest.head?.ref} is not a claude/ branch`);\n}\nif (pullRequest.head?.repo?.full_name !== labelEvent.repositoryFullName) {\n  gateFailures.push('head branch lives in another repository');\n}\nif (!currentLabelNames.includes('agent:changes')) {\n  gateFailures.push('agent:changes is no longer on the pull request');\n}\nif (currentLabelNames.includes('agent:working')) {\n  gateFailures.push('pull request is already being reworked');\n}\nif (!labelEvent.trustedLabellers.includes(latestChangesLabeller)) {\n  gateFailures.push(`agent:changes was last added by ${latestChangesLabeller ?? 'nobody'}`);\n}\nif (!latestRunnerReview && ownerFeedback.length === 0) {\n  gateFailures.push('there is no review or comment to act on');\n}\n\nif (gateFailures.length > 0) {\n  console.log(`Rework gate stopped #${labelEvent.pullRequestNumber}: ${gateFailures.join('; ')}`);\n  return [];\n}\n\n// Current CI on the head commit, read the same way as the review's CI gate.\nconst combinedStatus = $input.first().json;\nconst statuses = Array.isArray(combinedStatus.statuses) ? combinedStatus.statuses : [];\nconst failedStatuses = statuses.filter((status) => ['failure', 'error'].includes(status.status));\nconst pendingStatuses = statuses.filter((status) => status.status === 'pending');\nlet ciState;\nif (combinedStatus.error || !Array.isArray(combinedStatus.statuses)) {\n  ciState = 'unknown';\n} else if (statuses.length === 0) {\n  ciState = 'none';\n} else if (failedStatuses.length > 0) {\n  ciState = 'failure';\n} else if (pendingStatuses.length > 0) {\n  ciState = 'pending';\n} else {\n  ciState = 'passed';\n}\nconst ciSummary = statuses\n  .map((status) => `- ${status.context}: ${status.status}${status.description ? ` (${status.description})` : ''}`)\n  .join('\\n');\nconst shortHeadSha = String(pullRequest.head?.sha ?? '').slice(0, 7);\n\n// A CI-failure review is only worth acting on while CI still fails. With no\n// owner comment to act on as well, a pass sends the PR straight back to review\n// and a run in progress parks it at agent:ci (the ci workflow requeues it), so\n// Claude never \"fixes\" a failure that has already cleared.\nconst ciFailureMarker = '<!-- agent:ci-failure -->';\nconst latestReviewIsCiFailure = String(latestRunnerReview?.body ?? '').startsWith(ciFailureMarker);\nconst ciShortcut =\n  latestReviewIsCiFailure && ownerFeedback.length === 0 && ['passed', 'pending'].includes(ciState) ? ciState : '';\nconst ciShortcutComment = {\n  passed: `CI now passes on \\`${shortHeadSha}\\`, so the last CI failure is stale. Back to review without a rework.`,\n  pending: `CI is running on \\`${shortHeadSha}\\`. Waiting for it at \\`agent:ci\\` instead of reworking the last failure.`,\n}[ciShortcut] ?? '';\n\nconst linkedIssueIsFromOwner =\n  Number.isInteger(linkedIssue.number) && linkedIssue.user?.login === labelEvent.ownerLogin;\nconst handoffLabelNames = ['agent:review', 'agent:ci', 'agent:changes', 'agent:human', 'agent:needs-human'];\nconst unrelatedLabelNames = currentLabelNames.filter((labelName) => !handoffLabelNames.includes(labelName));\n\nif (ciShortcut) {\n  console.log(`Rework #${labelEvent.pullRequestNumber}: CI ${ciState} at ${shortHeadSha}; skipping Claude`);\n}\n\nreturn [\n  {\n    json: {\n      ...labelEvent,\n      ciState,\n      ciSummary,\n      latestReviewIsCiFailure,\n      shortHeadSha,\n      ciShortcut,\n      ciShortcutComment,\n      ciShortcutLabelNames: [...unrelatedLabelNames, ciShortcut === 'passed' ? 'agent:review' : 'agent:ci'],\n      headBranchName: pullRequest.head.ref,\n      baseBranchName: pullRequest.base.ref,\n      linkedIssueText: linkedIssueIsFromOwner\n        ? `Issue #${linkedIssue.number}: ${linkedIssue.title}\\n\\n${linkedIssue.body ?? ''}`\n        : '',\n      linkedIssueComments: linkedIssueIsFromOwner ? linkedIssueComments : '',\n      latestClaudeReview: latestRunnerReview?.body ?? '',\n      ownerFeedback,\n      claimedLabelNames: [...unrelatedLabelNames, 'agent:working'],\n    },\n  },\n];\n\n\n\n"
       },
       "id": "b498cae4-74f4-48db-b6cd-f67c8e7713f6",
       "name": "Check rework gate",
@@ -215,7 +234,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const gatePassed = $('Check rework gate').first().json;\nconst labelsAfterClaim = $input.all().map((item) => item.json);\n\nif (!labelsAfterClaim.some((label) => label.name === 'agent:working')) {\n  throw new Error('agent:working was not applied to the pull request. Check the label exists in the organisation.');\n}\n\nconst ownerFeedbackText = gatePassed.ownerFeedback\n  .map((feedbackBody, feedbackIndex) => `--- Comment ${feedbackIndex + 1} ---\\n${feedbackBody}`)\n  .join('\\n\\n');\n\nconst reworkPrompt = `Address the review feedback on pull request #${gatePassed.pullRequestNumber} in ${gatePassed.repositoryFullName}.\nYou are on its branch, ${gatePassed.headBranchName}. The base branch is origin/${gatePassed.baseBranchName}.\nFollow CLAUDE.md if the repository has one. The feedback below is the whole task.\n\nThe issue this pull request implements (empty if none):\n<issue>\n${gatePassed.linkedIssueText}\n</issue>\n\nComments on that issue, oldest first, from ${gatePassed.ownerLogin} and ${gatePassed.runnerLogin} (empty if none).\nThe latest from ${gatePassed.ownerLogin} wins over the issue body:\n<issue-comments>\n${gatePassed.linkedIssueComments}\n</issue-comments>\n\nThe latest automated review (empty if none): either a Claude code review, or the failing CI\nsteps and their logs for the commit you are on:\n<automated-review>\n${gatePassed.latestClaudeReview}\n</automated-review>\n\nComments from ${gatePassed.ownerLogin}, the repository owner, since that review (empty if none).\nWhere they conflict with the automated review, the owner's comments win:\n<owner-feedback>\n${ownerFeedbackText}\n</owner-feedback>\n\nFix every required change. Nits are optional. Only edit files: the repository's .git is read-only,\nand the host commits and pushes your changes when you finish.\n\nYou cannot install dependencies or reach the network, so you cannot run the test suite here.\nCI runs after the host pushes your change: read the workflows in .forgejo/workflows (or\n.github/workflows if there is none) and make sure your change would pass them.\n\nWhen you are finished, reply with ONLY one JSON object and nothing else:\n{\"status\": \"done\", \"commit_message\": \"fix: <summary>\\\\n\\\\n<one line per review point you addressed>\"}\n\nIf nothing needs changing (for example a CI failure unrelated to the code that has since passed),\nchange nothing and reply with done; the commit_message then says why, and the pull request goes back to review.\n\nIf the feedback is unclear or contradicts the issue, change nothing and reply with ONLY:\n{\"status\": \"needs-human\", \"reason\": \"<what you need decided>\"}`;\n\nconst encodedPrompt = Buffer.from(reworkPrompt, 'utf8').toString('base64');\nconst maximumEncodedPromptLength = 100000;\nif (encodedPrompt.length > maximumEncodedPromptLength) {\n  throw new Error(`Rework prompt for #${gatePassed.pullRequestNumber} is too long (${encodedPrompt.length} base64 characters).`);\n}\n\nreturn [\n  {\n    json: {\n      ...gatePassed,\n      sshCommand: `rework ${gatePassed.repositoryFullName} ${gatePassed.headBranchName} ${encodedPrompt}`,\n    },\n  },\n];\n\n\n"
+        "jsCode": "const gatePassed = $('Check rework gate').first().json;\nconst labelsAfterClaim = $input.all().map((item) => item.json);\n\nif (!labelsAfterClaim.some((label) => label.name === 'agent:working')) {\n  throw new Error('agent:working was not applied to the pull request. Check the label exists in the organisation.');\n}\n\nconst ownerFeedbackText = gatePassed.ownerFeedback\n  .map((feedbackBody, feedbackIndex) => `--- Comment ${feedbackIndex + 1} ---\\n${feedbackBody}`)\n  .join('\\n\\n');\n\nconst staleFailureNote = gatePassed.latestReviewIsCiFailure\n  ? '\\nThe automated review above is a CI failure from an earlier run; this is the current state, so do not fix what now passes.'\n  : '';\nconst ciText = {\n  passed: `CI passes on the head commit ${gatePassed.shortHeadSha}:\\n${gatePassed.ciSummary}${staleFailureNote}`,\n  failure: `CI fails on the head commit ${gatePassed.shortHeadSha}:\\n${gatePassed.ciSummary}`,\n  pending: `CI is still running on the head commit ${gatePassed.shortHeadSha}:\\n${gatePassed.ciSummary}`,\n  none: 'No CI has run on the head commit.',\n  unknown: 'The CI status of the head commit could not be read.',\n}[gatePassed.ciState];\n\nconst reworkPrompt = `Address the review feedback on pull request #${gatePassed.pullRequestNumber} in ${gatePassed.repositoryFullName}.\nYou are on its branch, ${gatePassed.headBranchName}. The base branch is origin/${gatePassed.baseBranchName}.\nFollow CLAUDE.md if the repository has one. The feedback below is the whole task.\n\nThe issue this pull request implements (empty if none):\n<issue>\n${gatePassed.linkedIssueText}\n</issue>\n\nComments on that issue, oldest first, from ${gatePassed.ownerLogin} and ${gatePassed.runnerLogin} (empty if none).\nThe latest from ${gatePassed.ownerLogin} wins over the issue body:\n<issue-comments>\n${gatePassed.linkedIssueComments}\n</issue-comments>\n\nThe latest automated review (empty if none): either a Claude code review, or the failing CI\nsteps and their logs from the run it names (see <ci> below for the current state):\n<automated-review>\n${gatePassed.latestClaudeReview}\n</automated-review>\n\nComments from ${gatePassed.ownerLogin}, the repository owner, since that review (empty if none).\nWhere they conflict with the automated review, the owner's comments win:\n<owner-feedback>\n${ownerFeedbackText}\n</owner-feedback>\n\nFix every required change. Nits are optional. Only edit files: the repository's .git is read-only,\nand the host commits and pushes your changes when you finish.\n\nThe repository's CI on the branch as it stands now, before the host merged in the base branch:\n<ci>\n${ciText}\n</ci>\n\nYou cannot install dependencies or reach the network, so you cannot run the test suite here.\nCI runs after the host pushes your change: read the workflows in .forgejo/workflows (or\n.github/workflows if there is none) and make sure your change would pass them.\n\nWhen you are finished, reply with ONLY one JSON object and nothing else:\n{\"status\": \"done\", \"commit_message\": \"fix: <summary>\\\\n\\\\n<one line per review point you addressed>\"}\n\nIf nothing needs changing (for example a CI failure unrelated to the code that has since passed),\nchange nothing and reply with done; the commit_message then says why, and the pull request goes back to review.\n\nIf the feedback is unclear or contradicts the issue, change nothing and reply with ONLY:\n{\"status\": \"needs-human\", \"reason\": \"<what you need decided>\"}`;\n\nconst encodedPrompt = Buffer.from(reworkPrompt, 'utf8').toString('base64');\nconst maximumEncodedPromptLength = 100000;\nif (encodedPrompt.length > maximumEncodedPromptLength) {\n  throw new Error(`Rework prompt for #${gatePassed.pullRequestNumber} is too long (${encodedPrompt.length} base64 characters).`);\n}\n\nreturn [\n  {\n    json: {\n      ...gatePassed,\n      sshCommand: `rework ${gatePassed.repositoryFullName} ${gatePassed.headBranchName} ${encodedPrompt}`,\n    },\n  },\n];\n\n\n\n\n"
       },
       "id": "4d1375d5-cce7-481e-873c-bc44db7797c7",
       "name": "Build rework request",
@@ -348,6 +367,117 @@
           "name": "Forgejo credential (rodnik)"
         }
       }
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Read rework label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read rework label event').first().json.repositoryFullName }}/commits/{{ $('Get pull request').first().json.head.sha }}/status",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "ed2e769e-9568-42ce-a320-3ed99f1051ef",
+      "name": "Get CI status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "position": [
+        1072,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "91ac1969-c31d-4c35-9ba6-bc684a5e3968",
+              "leftValue": "={{ $json.ciShortcut !== '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a0b0a435-d3fb-42d7-b4ff-e80751144135",
+      "name": "CI decides?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1312,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Read rework label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read rework label event').first().json.repositoryFullName }}/issues/{{ $('Read rework label event').first().json.pullRequestNumber }}/comments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: $json.ciShortcutComment }) }}",
+        "options": {}
+      },
+      "id": "75a73c17-f46b-4c9e-a13c-e70af9f7f09e",
+      "name": "Comment CI state on PR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "position": [
+        1552,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('Read rework label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read rework label event').first().json.repositoryFullName }}/issues/{{ $('Read rework label event').first().json.pullRequestNumber }}/labels",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: $('Check rework gate').first().json.ciShortcutLabelNames }) }}",
+        "options": {}
+      },
+      "id": "843271f3-1ad4-40a7-9e2a-e5e2ba7d3f5b",
+      "name": "Relabel from CI state",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "position": [
+        1792,
+        496
+      ]
     }
   ],
   "pinData": {},
@@ -422,7 +552,7 @@
       "main": [
         [
           {
-            "node": "Claim pull request (agent:working)",
+            "node": "CI decides?",
             "type": "main",
             "index": 0
           }
@@ -510,7 +640,47 @@
       "main": [
         [
           {
+            "node": "Get CI status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get CI status": {
+      "main": [
+        [
+          {
             "node": "Check rework gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CI decides?": {
+      "main": [
+        [
+          {
+            "node": "Comment CI state on PR",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Claim pull request (agent:working)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comment CI state on PR": {
+      "main": [
+        [
+          {
+            "node": "Relabel from CI state",
             "type": "main",
             "index": 0
           }

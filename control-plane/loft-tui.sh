@@ -27,9 +27,67 @@ header() {
   gum style --bold --border rounded --padding "0 2" "loft-ctl" "$line"
 }
 
+# Same condition `loft-ctl deploy` accepts: Viking with the app in SERVICES.
+can_deploy() {
+  [[ "$HOST_NAME" == viking && " ${SERVICES[*]} " == *" $1 "* ]]
+}
+
 # Entries applicable to this host; later tasks append here.
 menu_entries() {
-  :
+  if can_deploy clog || can_deploy pawst; then
+    echo "Deploy"
+  fi
+}
+
+pause() {
+  gum input --placeholder "Press Enter to return to the menu" >/dev/null || true
+}
+
+# Run loft-ctl deploy in the foreground (sudo prompts work), then show the
+# exit status before returning to the menu.
+run_deploy() {
+  local rc=0
+  "${REPO_DIR}/loft-ctl" deploy "$@" || rc=$?
+  echo
+  echo "deploy exit status: ${rc}"
+  pause
+}
+
+deploy_clog() {
+  local version rc=0
+  local args=()
+  version="$(gum input --placeholder "Clog version (empty = latest)")" || return 0
+  [[ -n "$version" ]] && args=("$version")
+  "${REPO_DIR}/loft-ctl" deploy clog --plan "${args[@]}" || rc=$?
+  if [[ $rc -ne 0 ]]; then
+    echo "plan exit status: ${rc}"
+    pause
+    return 0
+  fi
+  gum confirm "Deploy Clog ${version:-latest} per the plan above?" || return 0
+  run_deploy clog "${args[@]}"
+}
+
+deploy_pawst() {
+  local site=hsimah tag current
+  local args=()
+  current="$(cat "/var/lib/loft/deploy/pawst-${site}.version" 2>/dev/null || echo unknown)"
+  echo "Pawst ${site}: currently deployed tag ${current}"
+  tag="$(gum input --placeholder "Pawst tag (empty = latest)")" || return 0
+  [[ -n "$tag" ]] && args=("$tag")
+  gum confirm "Deploy Pawst ${site} ${tag:-latest} (current: ${current})?" || return 0
+  run_deploy pawst "$site" "${args[@]}"
+}
+
+deploy_menu() {
+  local apps=() pick
+  can_deploy clog && apps+=("Clog")
+  can_deploy pawst && apps+=("Pawst")
+  pick="$(gum choose "${apps[@]}" "Back")" || return 0
+  case "$pick" in
+    Clog) deploy_clog ;;
+    Pawst) deploy_pawst ;;
+  esac
 }
 
 while true; do
@@ -42,6 +100,7 @@ while true; do
   entries+=("Quit")
   choice="$(gum choose "${entries[@]}")" || exit 0
   case "$choice" in
+    Deploy) deploy_menu ;;
     Quit|"") exit 0 ;;
   esac
 done

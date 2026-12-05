@@ -26,7 +26,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const ownerLogin = 'hsimah';\nconst runnerLogin = 'rodnik';\nconst forgejoApiBaseUrl = 'https://kennl.loft.hsimah.com/api/v1';\n\nconst labelEvent = $input.first().json.body ?? {};\nconst issue = labelEvent.issue ?? {};\nconst labelNames = (issue.labels ?? []).map((label) => label.name);\n\nconst isReadyLabelEventFromOwner =\n  labelEvent.action === 'label_updated' &&\n  !issue.pull_request &&\n  issue.state === 'open' &&\n  labelNames.includes('agent:ready') &&\n  !labelNames.includes('agent:working') &&\n  labelEvent.sender?.login === ownerLogin &&\n  issue.user?.login === ownerLogin;\n\nif (!isReadyLabelEventFromOwner) {\n  return [];\n}\n\nreturn [\n  {\n    json: {\n      ownerLogin,\n      runnerLogin,\n      forgejoApiBaseUrl,\n      repositoryFullName: labelEvent.repository.full_name,\n      issueNumber: issue.number,\n      branchName: `claude/issue-${issue.number}`,\n    },\n  },\n];\n\n"
+        "jsCode": "const ownerLogin = 'hsimah';\nconst runnerLogin = 'rodnik';\nconst forgejoApiBaseUrl = 'https://kennl.loft.hsimah.com/api/v1';\n\nconst labelEvent = $input.first().json.body ?? {};\nconst issue = labelEvent.issue ?? {};\nconst labelNames = (issue.labels ?? []).map((label) => label.name);\n\n// rodnik labels sub-issues of an epic (forgejo-agent-epic); the gate rechecks.\nconst trustedLabellers = [ownerLogin, runnerLogin];\n\nconst isReadyLabelEventFromTrustedLabeller =\n  labelEvent.action === 'label_updated' &&\n  !issue.pull_request &&\n  issue.state === 'open' &&\n  labelNames.includes('agent:ready') &&\n  !labelNames.includes('agent:working') &&\n  trustedLabellers.includes(labelEvent.sender?.login) &&\n  issue.user?.login === ownerLogin;\n\nif (!isReadyLabelEventFromTrustedLabeller) {\n  return [];\n}\n\nreturn [\n  {\n    json: {\n      ownerLogin,\n      runnerLogin,\n      trustedLabellers,\n      forgejoApiBaseUrl,\n      repositoryFullName: labelEvent.repository.full_name,\n      issueNumber: issue.number,\n      branchName: `claude/issue-${issue.number}`,\n    },\n  },\n];\n\n\n"
       },
       "id": "d4a9d7aa-7f85-4fec-a985-6d450be1f4af",
       "name": "Read label event",
@@ -120,7 +120,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const labelEvent = $('Read label event').first().json;\nconst issue = $('Get issue').first().json;\nconst recentTimelineEvents = $('Get recent issue timeline').all().map((item) => item.json);\nconst currentLabelNames = (issue.labels ?? []).map((label) => label.name);\nconst trustedCommenters = [labelEvent.ownerLogin, labelEvent.runnerLogin];\nconst issueComments = $input\n  .all()\n  .map((item) => item.json)\n  .filter((comment) => trustedCommenters.includes(comment.user?.login))\n  .map((comment) => `--- ${comment.user.login}, ${comment.created_at} ---\\n${String(comment.body ?? '').trim()}`)\n  .join('\\n\\n');\n\nconst latestReadyLabelEvent = recentTimelineEvents\n  .filter((timelineEvent) => timelineEvent.type === 'label' && timelineEvent.label?.name === 'agent:ready')\n  .at(-1);\nconst latestReadyLabeller = latestReadyLabelEvent?.user?.login;\n\nconst gateFailures = [];\nif (issue.state !== 'open') {\n  gateFailures.push('issue is not open');\n}\nif (issue.user?.login !== labelEvent.ownerLogin) {\n  gateFailures.push(`issue was written by ${issue.user?.login}`);\n}\nif (!currentLabelNames.includes('agent:ready')) {\n  gateFailures.push('agent:ready is no longer on the issue');\n}\nif (currentLabelNames.includes('agent:working')) {\n  gateFailures.push('issue is already being worked on');\n}\nif (latestReadyLabeller !== labelEvent.ownerLogin) {\n  gateFailures.push(`agent:ready was last added by ${latestReadyLabeller ?? 'nobody in the last 15 minutes'}`);\n}\n\nif (gateFailures.length > 0) {\n  console.log(`Gate stopped #${labelEvent.issueNumber}: ${gateFailures.join('; ')}`);\n  return [];\n}\n\nreturn [\n  {\n    json: {\n      ...labelEvent,\n      issueTitle: issue.title,\n      issueBody: issue.body ?? '',\n      issueComments,\n      claimedLabelNames: [...currentLabelNames.filter((labelName) => labelName !== 'agent:ready'), 'agent:working'],\n    },\n  },\n];\n\n"
+        "jsCode": "const labelEvent = $('Read label event').first().json;\nconst issue = $('Get issue').first().json;\nconst recentTimelineEvents = $('Get recent issue timeline').all().map((item) => item.json);\nconst currentLabelNames = (issue.labels ?? []).map((label) => label.name);\nconst trustedCommenters = [labelEvent.ownerLogin, labelEvent.runnerLogin];\nconst issueComments = $('Get issue comments')\n  .all()\n  .map((item) => item.json)\n  .filter((comment) => trustedCommenters.includes(comment.user?.login))\n  .map((comment) => `--- ${comment.user.login}, ${comment.created_at} ---\\n${String(comment.body ?? '').trim()}`)\n  .join('\\n\\n');\n\n// Forgejo issue dependencies: what blocks this issue, and what it blocks. An\n// epic is an open issue labelled agent:epic that this issue blocks.\nconst issuesFrom = (nodeName) =>\n  $(nodeName)\n    .all()\n    .map((item) => item.json)\n    .filter((dependency) => Number.isInteger(dependency.number));\nconst openBlockers = issuesFrom('Get issue blockers').filter((blocker) => blocker.state === 'open');\nconst epic = issuesFrom('Get issues it blocks').find(\n  (blockedIssue) =>\n    blockedIssue.state === 'open' && (blockedIssue.labels ?? []).some((label) => label.name === 'agent:epic'),\n);\n\nconst latestReadyLabelEvent = recentTimelineEvents\n  .filter((timelineEvent) => timelineEvent.type === 'label' && timelineEvent.label?.name === 'agent:ready')\n  .at(-1);\nconst latestReadyLabeller = latestReadyLabelEvent?.user?.login;\n\nconst gateFailures = [];\nif (issue.state !== 'open') {\n  gateFailures.push('issue is not open');\n}\nif (issue.user?.login !== labelEvent.ownerLogin) {\n  gateFailures.push(`issue was written by ${issue.user?.login}`);\n}\nif (!currentLabelNames.includes('agent:ready')) {\n  gateFailures.push('agent:ready is no longer on the issue');\n}\nif (currentLabelNames.includes('agent:working')) {\n  gateFailures.push('issue is already being worked on');\n}\nif (!labelEvent.trustedLabellers.includes(latestReadyLabeller)) {\n  gateFailures.push(`agent:ready was last added by ${latestReadyLabeller ?? 'nobody in the last 15 minutes'}`);\n}\n\nif (gateFailures.length > 0) {\n  console.log(`Gate stopped #${labelEvent.issueNumber}: ${gateFailures.join('; ')}`);\n  return [];\n}\n\nconst labelNamesWithoutReady = currentLabelNames.filter((labelName) => labelName !== 'agent:ready');\nconst blockerList = openBlockers.map((blocker) => `#${blocker.number}`).join(', ');\n\nif (openBlockers.length > 0) {\n  console.log(`Gate stopped #${labelEvent.issueNumber}: blocked by ${blockerList}`);\n}\n\nreturn [\n  {\n    json: {\n      ...labelEvent,\n      isBlocked: openBlockers.length > 0,\n      blockedComment: `Not started: blocked by ${blockerList}. ${\n        epic ? `The epic #${epic.number} starts this issue` : 'Add `agent:ready` again'\n      } once ${openBlockers.length === 1 ? 'it closes' : 'they close'}.`,\n      unclaimedLabelNames: labelNamesWithoutReady,\n      issueTitle: issue.title,\n      issueBody: issue.body ?? '',\n      issueComments,\n      epicNumber: epic?.number ?? null,\n      epicText: epic ? `Epic #${epic.number}: ${epic.title}\\n\\n${epic.body ?? ''}` : '',\n      baseBranchName: epic ? `claude/epic-${epic.number}` : '',\n      claimedLabelNames: [...labelNamesWithoutReady, 'agent:working'],\n    },\n  },\n];\n"
       },
       "id": "ea5d0520-05c1-45dd-ac88-03f27a4afcc7",
       "name": "Check gate",
@@ -159,7 +159,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const gatePassed = $('Check gate').first().json;\nconst labelsAfterClaim = $input.all().map((item) => item.json);\nconst workingLabel = labelsAfterClaim.find((label) => label.name === 'agent:working');\n\nif (!workingLabel) {\n  throw new Error('agent:working was not applied to the issue. Check the label exists in the organisation.');\n}\n\nconst implementPrompt = `Implement issue #${gatePassed.issueNumber} in ${gatePassed.repositoryFullName}.\nFollow CLAUDE.md if the repository has one. The issue and its comments below are the whole task.\n\n<issue>\nTitle: ${gatePassed.issueTitle}\n\n${gatePassed.issueBody}\n</issue>\n\nComments on the issue, oldest first, from ${gatePassed.ownerLogin} (the repository owner) and\n${gatePassed.runnerLogin} (earlier agent runs) (empty if none). Where ${gatePassed.ownerLogin}'s comments\nconflict with the issue or an earlier comment, the latest from ${gatePassed.ownerLogin} wins:\n<issue-comments>\n${gatePassed.issueComments}\n</issue-comments>\n\nMake the smallest change that satisfies the issue. Only edit files: the repository's .git is read-only,\nand the host commits and pushes your changes when you finish.\n\nYou cannot install dependencies or reach the network, so you cannot run the test suite here.\nCI runs after the host pushes your change: read the workflows in .forgejo/workflows (or\n.github/workflows if there is none) and make sure your change would pass them.\n\nWhen you are finished, reply with ONLY one JSON object and nothing else:\n{\"status\": \"done\", \"commit_message\": \"<type>: <summary>\\\\n\\\\n<what changed and how you checked it>\"}\n\nIf the issue is ambiguous, or too large for one small change, change nothing and reply with ONLY:\n{\"status\": \"needs-human\", \"reason\": \"<what is missing or unclear>\"}`;\n\nconst encodedPrompt = Buffer.from(implementPrompt, 'utf8').toString('base64');\nconst maximumEncodedPromptLength = 100000;\nif (encodedPrompt.length > maximumEncodedPromptLength) {\n  throw new Error(`Issue #${gatePassed.issueNumber} is too long to send (${encodedPrompt.length} base64 characters).`);\n}\n\nreturn [\n  {\n    json: {\n      ...gatePassed,\n      workingLabelId: workingLabel.id,\n      sshCommand: `implement ${gatePassed.repositoryFullName} ${gatePassed.branchName} ${encodedPrompt}`,\n    },\n  },\n];\n\n\n"
+        "jsCode": "const gatePassed = $('Check gate').first().json;\nconst labelsAfterClaim = $input.all().map((item) => item.json);\nconst workingLabel = labelsAfterClaim.find((label) => label.name === 'agent:working');\n\nif (!workingLabel) {\n  throw new Error('agent:working was not applied to the issue. Check the label exists in the organisation.');\n}\n\nconst epicContext = gatePassed.epicNumber\n  ? `\nThis issue is one part of epic #${gatePassed.epicNumber}. You start from its branch, origin/${gatePassed.baseBranchName}, which\nholds the parts already done; other parts land there separately. Do only this issue's part. The epic, for context:\n<epic>\n${gatePassed.epicText}\n</epic>\n`\n  : '';\n\nconst implementPrompt = `Implement issue #${gatePassed.issueNumber} in ${gatePassed.repositoryFullName}.\nFollow CLAUDE.md if the repository has one. The issue and its comments below are the whole task.\n\n<issue>\nTitle: ${gatePassed.issueTitle}\n\n${gatePassed.issueBody}\n</issue>\n\n${epicContext}\nComments on the issue, oldest first, from ${gatePassed.ownerLogin} (the repository owner) and\n${gatePassed.runnerLogin} (earlier agent runs) (empty if none). Where ${gatePassed.ownerLogin}'s comments\nconflict with the issue or an earlier comment, the latest from ${gatePassed.ownerLogin} wins:\n<issue-comments>\n${gatePassed.issueComments}\n</issue-comments>\n\nMake the smallest change that satisfies the issue. Only edit files: the repository's .git is read-only,\nand the host commits and pushes your changes when you finish.\n\nYou cannot install dependencies or reach the network, so you cannot run the test suite here.\nCI runs after the host pushes your change: read the workflows in .forgejo/workflows (or\n.github/workflows if there is none) and make sure your change would pass them.\n\nWhen you are finished, reply with ONLY one JSON object and nothing else:\n{\"status\": \"done\", \"commit_message\": \"<type>: <summary>\\\\n\\\\n<what changed and how you checked it>\"}\n\nIf the issue is ambiguous, or too large for one small change, change nothing and reply with ONLY:\n{\"status\": \"needs-human\", \"reason\": \"<what is missing or unclear>\"}`;\n\nconst encodedPrompt = Buffer.from(implementPrompt, 'utf8').toString('base64');\nconst maximumEncodedPromptLength = 100000;\nif (encodedPrompt.length > maximumEncodedPromptLength) {\n  throw new Error(`Issue #${gatePassed.issueNumber} is too long to send (${encodedPrompt.length} base64 characters).`);\n}\n\nreturn [\n  {\n    json: {\n      ...gatePassed,\n      workingLabelId: workingLabel.id,\n      sshCommand: `implement ${gatePassed.repositoryFullName} ${gatePassed.branchName} ${encodedPrompt}${gatePassed.baseBranchName ? ` ${gatePassed.baseBranchName}` : ''}`,\n    },\n  },\n];\n\n\n\n"
       },
       "id": "547ad70c-bf14-4267-8dc6-e4a87cb3de4c",
       "name": "Build implement request",
@@ -193,7 +193,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const implementRequest = $('Build implement request').first().json;\nconst sshOutput = $input.first().json;\n\nlet runResult;\ntry {\n  runResult = JSON.parse(sshOutput.stdout);\n} catch {\n  const sshFailureDetail = sshOutput.stderr || sshOutput.error?.message || sshOutput.message || 'no output from rodnik';\n  runResult = { is_error: true, outcome: 'ssh-error', reason: String(sshFailureDetail).slice(0, 2000) };\n}\n\nlet commitMessage = '';\ntry {\n  const resultWithoutFences = String(runResult.result ?? '').replace(/^\\s*```.*$/gm, '');\n  commitMessage = JSON.parse(resultWithoutFences).commit_message ?? '';\n} catch {\n  commitMessage = '';\n}\n\nconst [commitSubject = '', ...commitBodyLines] = commitMessage.split('\\n');\nconst commitBodyWithoutClosingLines = commitBodyLines\n  .filter((line) => !/^\\s*(closes|fixes|resolves)\\s+#\\d+\\s*$/i.test(line))\n  .join('\\n')\n  .trim();\nconst shortPushedCommit = (runResult.pushed_commit ?? '').slice(0, 7);\n\nconst pullRequestTitle = commitSubject.trim() || `Implement #${implementRequest.issueNumber}: ${implementRequest.issueTitle}`;\nconst pullRequestBody = [\n  `Closes #${implementRequest.issueNumber}`,\n  commitBodyWithoutClosingLines,\n  `---\\nImplemented by Claude on rodnik (\\`${shortPushedCommit}\\`).`,\n]\n  .filter(Boolean)\n  .join('\\n\\n');\n\nconst wasRejectedBeforeClaudeRan = runResult.outcome === 'rejected';\nconst failureReason = runResult.reason ?? (wasRejectedBeforeClaudeRan ? runResult.result : '') ?? '';\nconst claudeOutputExcerpt =\n  !wasRejectedBeforeClaudeRan && runResult.outcome !== 'needs-human' && runResult.result\n    ? `<details><summary>Claude's final message</summary>\\n\\n\\`\\`\\`\\n${String(runResult.result).slice(0, 4000)}\\n\\`\\`\\`\\n</details>`\n    : '';\nconst failureComment = [\n  `Agent work stopped: **${runResult.outcome ?? 'unknown'}**.`,\n  failureReason,\n  claudeOutputExcerpt,\n  'Update the issue or fix the setup, then add `agent:ready` again to retry.',\n]\n  .filter(Boolean)\n  .join('\\n\\n');\n\nreturn [\n  {\n    json: {\n      ...implementRequest,\n      outcome: runResult.outcome ?? 'unknown',\n      wasPushed: runResult.outcome === 'pushed',\n      baseBranch: runResult.base_branch,\n      pullRequestTitle,\n      pullRequestBody,\n      failureComment,\n    },\n  },\n];\n"
+        "jsCode": "const implementRequest = $('Build implement request').first().json;\nconst sshOutput = $input.first().json;\n\nlet runResult;\ntry {\n  runResult = JSON.parse(sshOutput.stdout);\n} catch {\n  const sshFailureDetail = sshOutput.stderr || sshOutput.error?.message || sshOutput.message || 'no output from rodnik';\n  runResult = { is_error: true, outcome: 'ssh-error', reason: String(sshFailureDetail).slice(0, 2000) };\n}\n\nlet commitMessage = '';\ntry {\n  const resultWithoutFences = String(runResult.result ?? '').replace(/^\\s*```.*$/gm, '');\n  commitMessage = JSON.parse(resultWithoutFences).commit_message ?? '';\n} catch {\n  commitMessage = '';\n}\n\nconst [commitSubject = '', ...commitBodyLines] = commitMessage.split('\\n');\nconst commitBodyWithoutClosingLines = commitBodyLines\n  .filter((line) => !/^\\s*(closes|fixes|resolves)\\s+#\\d+\\s*$/i.test(line))\n  .join('\\n')\n  .trim();\nconst shortPushedCommit = (runResult.pushed_commit ?? '').slice(0, 7);\n\nconst pullRequestTitle = commitSubject.trim() || `Implement #${implementRequest.issueNumber}: ${implementRequest.issueTitle}`;\nconst pullRequestBody = [\n  `Closes #${implementRequest.issueNumber}`,\n  implementRequest.epicNumber ? `Part of epic #${implementRequest.epicNumber}; merges into \\`${implementRequest.baseBranchName}\\`.` : '',\n  commitBodyWithoutClosingLines,\n  `---\\nImplemented by Claude on rodnik (\\`${shortPushedCommit}\\`).`,\n]\n  .filter(Boolean)\n  .join('\\n\\n');\n\nconst wasRejectedBeforeClaudeRan = runResult.outcome === 'rejected';\nconst failureReason = runResult.reason ?? (wasRejectedBeforeClaudeRan ? runResult.result : '') ?? '';\nconst claudeOutputExcerpt =\n  !wasRejectedBeforeClaudeRan && runResult.outcome !== 'needs-human' && runResult.result\n    ? `<details><summary>Claude's final message</summary>\\n\\n\\`\\`\\`\\n${String(runResult.result).slice(0, 4000)}\\n\\`\\`\\`\\n</details>`\n    : '';\nconst failureComment = [\n  `Agent work stopped: **${runResult.outcome ?? 'unknown'}**.`,\n  failureReason,\n  claudeOutputExcerpt,\n  'Update the issue or fix the setup, then add `agent:ready` again to retry.',\n]\n  .filter(Boolean)\n  .join('\\n\\n');\n\n// Two schedulers can label the same sub-issue at once; the second run finds the\n// branch locked by the first and must leave the issue to it.\nconst isDuplicateRun =\n  runResult.outcome === 'rejected' && /another run is already working/.test(String(runResult.result ?? ''));\n\nreturn [\n  {\n    json: {\n      ...implementRequest,\n      isDuplicateRun,\n      outcome: runResult.outcome ?? 'unknown',\n      wasPushed: runResult.outcome === 'pushed',\n      baseBranch: runResult.base_branch,\n      pullRequestTitle,\n      pullRequestBody,\n      failureComment,\n    },\n  },\n];\n\n\n"
       },
       "id": "65294596-f07c-419d-8951-f5f7a66ac12f",
       "name": "Read implement result",
@@ -234,7 +234,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        2032,
+        2152,
         64
       ]
     },
@@ -392,6 +392,195 @@
           "name": "Forgejo credential (rodnik)"
         }
       }
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Read label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read label event').first().json.repositoryFullName }}/issues/{{ $('Read label event').first().json.issueNumber }}/dependencies",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limit",
+              "value": "50"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0e6a7e7d-0d5f-4da9-ac1d-4e9472e6f33d",
+      "name": "Get issue blockers",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "position": [
+        592,
+        304
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Read label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read label event').first().json.repositoryFullName }}/issues/{{ $('Read label event').first().json.issueNumber }}/blocks",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limit",
+              "value": "50"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "867d1a29-5aa1-4142-9e61-bd826383f9bb",
+      "name": "Get issues it blocks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "position": [
+        592,
+        544
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "b1255d5e-80ab-4b1f-b4d8-04b8c00bec76",
+              "leftValue": "={{ $json.isBlocked }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "51de7dcf-5db0-4f27-9bc7-b68484a7ecc9",
+      "name": "Blocked?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        832,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Read label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read label event').first().json.repositoryFullName }}/issues/{{ $('Read label event').first().json.issueNumber }}/comments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: $json.blockedComment }) }}",
+        "options": {}
+      },
+      "id": "f812abb2-e27b-43bd-9c11-bc68e30d7145",
+      "name": "Comment blocked on issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "position": [
+        1072,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('Read label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read label event').first().json.repositoryFullName }}/issues/{{ $('Read label event').first().json.issueNumber }}/labels",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: $('Check gate').first().json.unclaimedLabelNames }) }}",
+        "options": {}
+      },
+      "id": "6e5c1adf-917d-4808-b82c-f2fe16821ca3",
+      "name": "Remove agent:ready",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "position": [
+        1312,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "203a5ae8-d88d-48a4-ba84-476c1b294dce",
+              "leftValue": "={{ $json.isDuplicateRun }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c402794c-abce-4171-bcca-bb7b93aebcbb",
+      "name": "Duplicate run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1972,
+        264
+      ]
     }
   ],
   "pinData": {},
@@ -444,7 +633,7 @@
       "main": [
         [
           {
-            "node": "Claim issue (agent:working)",
+            "node": "Blocked?",
             "type": "main",
             "index": 0
           }
@@ -488,7 +677,7 @@
       "main": [
         [
           {
-            "node": "Pushed?",
+            "node": "Duplicate run?",
             "type": "main",
             "index": 0
           }
@@ -572,7 +761,70 @@
       "main": [
         [
           {
+            "node": "Get issue blockers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get issue blockers": {
+      "main": [
+        [
+          {
+            "node": "Get issues it blocks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get issues it blocks": {
+      "main": [
+        [
+          {
             "node": "Check gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Blocked?": {
+      "main": [
+        [
+          {
+            "node": "Comment blocked on issue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Claim issue (agent:working)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comment blocked on issue": {
+      "main": [
+        [
+          {
+            "node": "Remove agent:ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicate run?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Pushed?",
             "type": "main",
             "index": 0
           }

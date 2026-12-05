@@ -8,6 +8,7 @@ Live: Forgejo ([Kennl](../services/kennl.md)) label events trigger an n8n workfl
 - **Git on the host:** the forced command clones, checks out, commits and pushes as `rodnik`. Claude edits files only inside the sandbox. `review` pushes nothing. `rework` merges the PR's base (the default branch, or an epic branch) in first and has Claude resolve any conflicts ([conflicts](../../services/sputnik/workflows/forgejo-agent.md#conflicts)); pushes are never forced.
 - **Sandbox:** rootless Podman ([Containerfile](../../services/sputnik/claude-headless/Containerfile.claude-headless)), reaching only the Anthropic API, through a tinyproxy allowlist ([hosts](../../services/sputnik/claude-headless/tinyproxy-allowed-hosts)).
 - **Models:** Sonnet for `implement` and `rework`, Opus for `review`. Each run is capped at 30 minutes.
+- **Epics:** an issue labelled `agent:epic` runs its sub-issues (the issues that block it) in dependency order on one epic branch, merging each after Claude approves, and hands you one PR at the end ([epics](../../services/sputnik/workflows/forgejo-agent.md#epics)).
 - **Tests:** the sandbox has no dependencies or network, so the repository's Forgejo Actions on helarctos are the test run. The review waits for them; a failure goes back to rework with the failed step's log instead of to Opus ([CI gate](../../services/sputnik/workflows/forgejo-agent.md#ci-gate)).
 - **Provisioning:** [provision-rodnik.sh](../../services/sputnik/claude-headless/provision-rodnik.sh), run as root on space-needle.
 

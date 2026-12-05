@@ -390,7 +390,8 @@
       "position": [
         1072,
         256
-      ]
+      ],
+      "executeOnce": true
     },
     {
       "parameters": {

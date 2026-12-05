@@ -170,7 +170,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const labelEvent = $('Read PR label event').first().json;\nconst pullRequest = $('Get pull request').first().json;\nconst timelineEvents = $('Get PR timeline').all().map((item) => item.json);\nconst earlierRunnerReviews = $('Get PR reviews')\n  .all()\n  .map((item) => item.json)\n  .filter((review) => review.user?.login === labelEvent.runnerLogin);\nconst linkedIssue = $('Get linked issue').first().json;\nconst linkedIssueComments = Number.isInteger(linkedIssue.number)\n  ? $input.all().map((item) => item.json).filter((comment) => comment.user?.login)\n  : [];\nconst currentLabelNames = (pullRequest.labels ?? []).map((label) => label.name);\n\nconst latestReviewLabeller = timelineEvents\n  .filter((timelineEvent) => timelineEvent.type === 'label' && timelineEvent.label?.name === 'agent:review')\n  .at(-1)?.user?.login;\n\nconst gateFailures = [];\nif (pullRequest.state !== 'open' || pullRequest.merged) {\n  gateFailures.push('pull request is not open');\n}\nif (!String(pullRequest.head?.ref ?? '').startsWith('claude/')) {\n  gateFailures.push(`head branch ${pullRequest.head?.ref} is not a claude/ branch`);\n}\nif (pullRequest.head?.repo?.full_name !== labelEvent.repositoryFullName) {\n  gateFailures.push('head branch lives in another repository');\n}\nif (!currentLabelNames.includes('agent:review')) {\n  gateFailures.push('agent:review is no longer on the pull request');\n}\nif (currentLabelNames.includes('agent:reviewing')) {\n  gateFailures.push('pull request is already being reviewed');\n}\nif (!labelEvent.trustedLabellers.includes(latestReviewLabeller)) {\n  gateFailures.push(`agent:review was last added by ${latestReviewLabeller ?? 'nobody'}`);\n}\n\nif (gateFailures.length > 0) {\n  console.log(`Review gate stopped #${labelEvent.pullRequestNumber}: ${gateFailures.join('; ')}`);\n  return [];\n}\n\n// Rounds count from the owner's latest interaction: any PR timeline event\n// (comment, review, label, push) or a comment on the linked issue. The owner\n// stepping in resets the count, so only unattended agent loops hit the cap.\nconst timeOf = (value) => {\n  const parsed = Date.parse(value ?? '');\n  return Number.isNaN(parsed) ? 0 : parsed;\n};\nconst latestOwnerInteraction = Math.max(\n  0,\n  ...timelineEvents\n    .filter((timelineEvent) => timelineEvent.user?.login === labelEvent.ownerLogin)\n    .map((timelineEvent) => timeOf(timelineEvent.updated_at ?? timelineEvent.created_at)),\n  ...linkedIssueComments\n    .filter((comment) => comment.user.login === labelEvent.ownerLogin)\n    .map((comment) => timeOf(comment.updated_at ?? comment.created_at)),\n);\nconst reviewsSinceOwner = earlierRunnerReviews.filter((review) => timeOf(review.submitted_at) > latestOwnerInteraction);\nconst reviewRound = reviewsSinceOwner.length + 1;\nconst reviewRoundsExhausted = reviewRound > labelEvent.maximumReviewRounds;\nconst linkedIssueIsFromOwner =\n  Number.isInteger(linkedIssue.number) && linkedIssue.user?.login === labelEvent.ownerLogin;\nconst handoffLabelNames = ['agent:review', 'agent:ci', 'agent:changes', 'agent:nits', 'agent:human', 'agent:needs-human'];\nconst unrelatedLabelNames = currentLabelNames.filter((labelName) => !handoffLabelNames.includes(labelName));\n\nreturn [\n  {\n    json: {\n      ...labelEvent,\n      headBranchName: pullRequest.head.ref,\n      headSha: pullRequest.head.sha,\n      baseBranchName: pullRequest.base.ref,\n      pullRequestTitle: pullRequest.title,\n      reviewRound,\n      reviewRoundsExhausted,\n      linkedIssueText: linkedIssueIsFromOwner\n        ? `Issue #${linkedIssue.number}: ${linkedIssue.title}\\n\\n${linkedIssue.body ?? ''}`\n        : '',\n      earlierReviewBodies: earlierRunnerReviews.map((review) => review.body ?? ''),\n      claimedLabelNames: reviewRoundsExhausted\n        ? [...unrelatedLabelNames, 'agent:needs-human']\n        : [...unrelatedLabelNames, 'agent:reviewing'],\n    },\n  },\n];\n\n\n\n"
+        "jsCode": "const labelEvent = $('Read PR label event').first().json;\nconst pullRequest = $('Get pull request').first().json;\nconst timelineEvents = $('Get PR timeline').all().map((item) => item.json);\nconst earlierRunnerReviews = $('Get PR reviews')\n  .all()\n  .map((item) => item.json)\n  .filter((review) => review.user?.login === labelEvent.runnerLogin);\nconst linkedIssue = $('Get linked issue').first().json;\nconst linkedIssueComments = Number.isInteger(linkedIssue.number)\n  ? $input.all().map((item) => item.json).filter((comment) => comment.user?.login)\n  : [];\nconst currentLabelNames = (pullRequest.labels ?? []).map((label) => label.name);\n\nconst latestReviewLabeller = timelineEvents\n  .filter((timelineEvent) => timelineEvent.type === 'label' && timelineEvent.label?.name === 'agent:review')\n  .at(-1)?.user?.login;\n\nconst gateFailures = [];\nif (pullRequest.state !== 'open' || pullRequest.merged) {\n  gateFailures.push('pull request is not open');\n}\nif (!String(pullRequest.head?.ref ?? '').startsWith('claude/')) {\n  gateFailures.push(`head branch ${pullRequest.head?.ref} is not a claude/ branch`);\n}\nif (pullRequest.head?.repo?.full_name !== labelEvent.repositoryFullName) {\n  gateFailures.push('head branch lives in another repository');\n}\nif (!currentLabelNames.includes('agent:review')) {\n  gateFailures.push('agent:review is no longer on the pull request');\n}\nif (currentLabelNames.includes('agent:reviewing')) {\n  gateFailures.push('pull request is already being reviewed');\n}\nif (!labelEvent.trustedLabellers.includes(latestReviewLabeller)) {\n  gateFailures.push(`agent:review was last added by ${latestReviewLabeller ?? 'nobody'}`);\n}\n\nif (gateFailures.length > 0) {\n  console.log(`Review gate stopped #${labelEvent.pullRequestNumber}: ${gateFailures.join('; ')}`);\n  return [];\n}\n\n// Rounds count from the owner's latest interaction: any PR timeline event\n// (comment, review, label, push) or a comment on the linked issue. The owner\n// stepping in resets the count, so only unattended agent loops hit the cap.\nconst timeOf = (value) => {\n  const parsed = Date.parse(value ?? '');\n  return Number.isNaN(parsed) ? 0 : parsed;\n};\nconst latestOwnerInteraction = Math.max(\n  0,\n  ...timelineEvents\n    .filter((timelineEvent) => timelineEvent.user?.login === labelEvent.ownerLogin)\n    .map((timelineEvent) => timeOf(timelineEvent.updated_at ?? timelineEvent.created_at)),\n  ...linkedIssueComments\n    .filter((comment) => comment.user.login === labelEvent.ownerLogin)\n    .map((comment) => timeOf(comment.updated_at ?? comment.created_at)),\n);\nconst reviewsSinceOwner = earlierRunnerReviews.filter((review) => timeOf(review.submitted_at) > latestOwnerInteraction);\nconst reviewRound = reviewsSinceOwner.length + 1;\nconst reviewRoundsExhausted = reviewRound > labelEvent.maximumReviewRounds;\nconst linkedIssueIsFromOwner =\n  Number.isInteger(linkedIssue.number) && linkedIssue.user?.login === labelEvent.ownerLogin;\nconst handoffLabelNames = ['agent:review', 'agent:ci', 'agent:changes', 'agent:nits', 'agent:human', 'agent:needs-human'];\nconst unrelatedLabelNames = currentLabelNames.filter((labelName) => !handoffLabelNames.includes(labelName));\n\nreturn [\n  {\n    json: {\n      ...labelEvent,\n      headBranchName: pullRequest.head.ref,\n      headSha: pullRequest.head.sha,\n      baseBranchName: pullRequest.base.ref,\n      pullRequestTitle: pullRequest.title,\n      linkedIssueNumber: Number.isInteger(linkedIssue.number) ? linkedIssue.number : null,\n      reviewRound,\n      reviewRoundsExhausted,\n      linkedIssueText: linkedIssueIsFromOwner\n        ? `Issue #${linkedIssue.number}: ${linkedIssue.title}\\n\\n${linkedIssue.body ?? ''}`\n        : '',\n      earlierReviewBodies: earlierRunnerReviews.map((review) => review.body ?? ''),\n      claimedLabelNames: reviewRoundsExhausted\n        ? [...unrelatedLabelNames, 'agent:needs-human']\n        : [...unrelatedLabelNames, 'agent:reviewing'],\n    },\n  },\n];\n\n\n\n\n"
       },
       "id": "13d4823d-d98c-4179-8eb5-ff52023c5ce4",
       "name": "Check review gate",
@@ -277,7 +277,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const reviewRequest = $('Build review request').first().json;\nconst sshOutput = $input.first().json;\n\nlet runResult;\ntry {\n  runResult = JSON.parse(sshOutput.stdout);\n} catch {\n  const sshFailureDetail = sshOutput.stderr || sshOutput.error?.message || sshOutput.message || 'no output from rodnik';\n  runResult = { is_error: true, outcome: 'ssh-error', reason: String(sshFailureDetail).slice(0, 2000) };\n}\n\nlet verdictObject = {};\ntry {\n  verdictObject = JSON.parse(String(runResult.result ?? '').replace(/^\\s*```.*$/gm, '')) ?? {};\n} catch {\n  verdictObject = {};\n}\n\nconst verdict = runResult.outcome === 'reviewed' ? verdictObject.verdict : undefined;\nconst hasValidVerdict = (verdict === 'approve' || verdict === 'changes') && Boolean(verdictObject.review);\nconst nextLabelName = !hasValidVerdict ? 'agent:needs-human' : verdict === 'approve' ? 'agent:human' : 'agent:changes';\n\nconst verdictHeading = verdict === 'approve' ? 'ready for you' : 'changes needed';\nconst reviewNits = Array.isArray(verdictObject.nits)\n  ? verdictObject.nits.map((nit) => String(nit ?? '').trim()).filter(Boolean)\n  : [];\nconst nitsSection = reviewNits.length > 0\n  ? `\\n\\n**Nits**, not blocking. Add \\`agent:nits\\` to have them addressed:\\n${reviewNits.map((nit) => `- ${nit}`).join('\\n')}`\n  : '';\n\nconst reviewBody = hasValidVerdict\n  ? `**Claude review, round ${reviewRequest.reviewRound} of ${reviewRequest.maximumReviewRounds}: ${verdictHeading}**\\n\\n${verdictObject.review}${nitsSection}`\n  : '';\n\nconst wasRejectedBeforeClaudeRan = runResult.outcome === 'rejected';\nconst failureReason =\n  runResult.reason ??\n  (wasRejectedBeforeClaudeRan ? runResult.result : runResult.outcome === 'reviewed' ? 'The review was not the expected JSON verdict.' : '') ??\n  '';\nconst claudeOutputExcerpt =\n  !wasRejectedBeforeClaudeRan && runResult.result\n    ? `<details><summary>Claude's final message</summary>\\n\\n\\`\\`\\`\\n${String(runResult.result).slice(0, 4000)}\\n\\`\\`\\`\\n</details>`\n    : '';\nconst failureComment = [\n  `Agent review stopped: **${runResult.outcome ?? 'unknown'}**.`,\n  failureReason,\n  claudeOutputExcerpt,\n  'Add `agent:review` again to retry.',\n]\n  .filter(Boolean)\n  .join('\\n\\n');\n\nreturn [\n  {\n    json: {\n      ...reviewRequest,\n      reviewOutcome: runResult.outcome ?? 'unknown',\n      verdict: verdict ?? null,\n      hasValidVerdict,\n      nextLabelName,\n      reviewBody,\n      failureComment,\n      reviewersToRequest: verdict === 'approve' && hasValidVerdict ? [reviewRequest.ownerLogin] : [],\n    },\n  },\n];\n\n"
+        "jsCode": "const reviewRequest = $('Build review request').first().json;\nconst sshOutput = $input.first().json;\n\nlet runResult;\ntry {\n  runResult = JSON.parse(sshOutput.stdout);\n} catch {\n  const sshFailureDetail = sshOutput.stderr || sshOutput.error?.message || sshOutput.message || 'no output from rodnik';\n  runResult = { is_error: true, outcome: 'ssh-error', reason: String(sshFailureDetail).slice(0, 2000) };\n}\n\nlet verdictObject = {};\ntry {\n  verdictObject = JSON.parse(String(runResult.result ?? '').replace(/^\\s*```.*$/gm, '')) ?? {};\n} catch {\n  verdictObject = {};\n}\n\nconst verdict = runResult.outcome === 'reviewed' ? verdictObject.verdict : undefined;\nconst hasValidVerdict = (verdict === 'approve' || verdict === 'changes') && Boolean(verdictObject.review);\nconst nextLabelName = !hasValidVerdict ? 'agent:needs-human' : verdict === 'approve' ? 'agent:human' : 'agent:changes';\n\n// A sub-issue PR of an epic merges into the epic branch on approval, without\n// you; you review the epic branch as a whole when every part is in.\nconst mergesIntoEpic =\n  hasValidVerdict && verdict === 'approve' && String(reviewRequest.baseBranchName).startsWith('claude/epic-');\n\nconst verdictHeading = verdict !== 'approve' ? 'changes needed' : mergesIntoEpic ? 'merging into the epic branch' : 'ready for you';\nconst reviewNits = Array.isArray(verdictObject.nits)\n  ? verdictObject.nits.map((nit) => String(nit ?? '').trim()).filter(Boolean)\n  : [];\nconst nitsSection = reviewNits.length > 0\n  ? `\\n\\n**Nits**, not blocking. Add \\`agent:nits\\` to have them addressed:\\n${reviewNits.map((nit) => `- ${nit}`).join('\\n')}`\n  : '';\n\nconst reviewBody = hasValidVerdict\n  ? `**Claude review, round ${reviewRequest.reviewRound} of ${reviewRequest.maximumReviewRounds}: ${verdictHeading}**\\n\\n${verdictObject.review}${nitsSection}`\n  : '';\n\nconst wasRejectedBeforeClaudeRan = runResult.outcome === 'rejected';\nconst failureReason =\n  runResult.reason ??\n  (wasRejectedBeforeClaudeRan ? runResult.result : runResult.outcome === 'reviewed' ? 'The review was not the expected JSON verdict.' : '') ??\n  '';\nconst claudeOutputExcerpt =\n  !wasRejectedBeforeClaudeRan && runResult.result\n    ? `<details><summary>Claude's final message</summary>\\n\\n\\`\\`\\`\\n${String(runResult.result).slice(0, 4000)}\\n\\`\\`\\`\\n</details>`\n    : '';\nconst failureComment = [\n  `Agent review stopped: **${runResult.outcome ?? 'unknown'}**.`,\n  failureReason,\n  claudeOutputExcerpt,\n  'Add `agent:review` again to retry.',\n]\n  .filter(Boolean)\n  .join('\\n\\n');\n\nreturn [\n  {\n    json: {\n      ...reviewRequest,\n      reviewOutcome: runResult.outcome ?? 'unknown',\n      verdict: verdict ?? null,\n      hasValidVerdict,\n      nextLabelName,\n      reviewBody,\n      failureComment,\n      mergesIntoEpic,\n      reviewersToRequest: verdict === 'approve' && hasValidVerdict && !mergesIntoEpic ? [reviewRequest.ownerLogin] : [],\n    },\n  },\n];\n\n\n"
       },
       "id": "b915ba2e-5e38-4a0d-b223-3b89c535609b",
       "name": "Read review result",
@@ -976,6 +976,195 @@
       "position": [
         832,
         496
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "b0e78157-8e2a-4033-9b01-74576f473977",
+              "leftValue": "={{ $('Read review result').first().json.mergesIntoEpic }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3c765844-c52e-4753-b970-36f264c43004",
+      "name": "Merge into epic?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        5152,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Read PR label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read PR label event').first().json.repositoryFullName }}/pulls/{{ $('Read PR label event').first().json.pullRequestNumber }}/merge",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ Do: 'merge', delete_branch_after_merge: true }) }}",
+        "options": {}
+      },
+      "id": "b401f8ff-00fa-4094-a032-ad941fbdde7b",
+      "name": "Merge into epic branch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "position": [
+        5392,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Forgejo answers a merge with an empty 200, or an error. A conflict with a\n// sibling that landed first goes to rework, which merges the epic branch in;\n// anything else needs you.\nconst reviewResult = $('Read review result').first().json;\nconst pullRequest = $('Get pull request (final)').first().json;\nconst finalLabelNames = $('Final PR labels').first().json.finalLabelNames;\nconst mergeResponse = $input.first().json;\n\nconst wasMerged = !mergeResponse.error;\nconst hasConflicts = pullRequest.mergeable === false;\nconst mergeError = String(mergeResponse.error?.message ?? mergeResponse.message ?? '').slice(0, 1000);\nconst nextLabelName = hasConflicts ? 'agent:changes' : 'agent:needs-human';\n\nreturn [\n  {\n    json: {\n      wasMerged,\n      linkedIssueNumber: reviewResult.linkedIssueNumber,\n      mergeFailureComment: hasConflicts\n        ? `Could not merge into \\`${reviewResult.baseBranchName}\\`: it conflicts with work that landed there first. Rework merges it in and resolves the conflicts.`\n        : `Could not merge into \\`${reviewResult.baseBranchName}\\`. ${mergeError}\\n\\nMerge it yourself, or fix the cause and add \\`agent:review\\`.`,\n      failedMergeLabelNames: [...finalLabelNames.filter((labelName) => labelName !== 'agent:human'), nextLabelName],\n    },\n  },\n];\n"
+      },
+      "id": "8cf95dfb-c6f9-4d8e-95c8-457e5b542793",
+      "name": "Read merge",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5632,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "60ab463b-3271-4de2-b2ca-50862344a89f",
+              "leftValue": "={{ $json.wasMerged }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7c799786-66dc-4085-a61b-822f488e6926",
+      "name": "Merged?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        5872,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $('Read PR label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read PR label event').first().json.repositoryFullName }}/issues/{{ $json.linkedIssueNumber }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ state: 'closed' }) }}",
+        "options": {}
+      },
+      "id": "c404a2eb-d5b1-4285-81a1-62fd907db296",
+      "name": "Close sub-issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "position": [
+        6112,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Read PR label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read PR label event').first().json.repositoryFullName }}/issues/{{ $('Read PR label event').first().json.pullRequestNumber }}/comments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: $json.mergeFailureComment }) }}",
+        "options": {}
+      },
+      "id": "a90e0a79-533c-4c25-abfc-04688e8e39cd",
+      "name": "Comment merge failure on PR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "position": [
+        6112,
+        504
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('Read PR label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read PR label event').first().json.repositoryFullName }}/issues/{{ $('Read PR label event').first().json.pullRequestNumber }}/labels",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: $('Read merge').first().json.failedMergeLabelNames }) }}",
+        "options": {}
+      },
+      "id": "a606ef7d-0957-4fb8-adbb-d906f2a6ec62",
+      "name": "Relabel after failed merge",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "position": [
+        6352,
+        504
       ]
     }
   ],
@@ -1151,6 +1340,11 @@
         [
           {
             "node": "Set final PR labels",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge into epic?",
             "type": "main",
             "index": 0
           }
@@ -1411,6 +1605,69 @@
         [
           {
             "node": "Check review gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge into epic?": {
+      "main": [
+        [
+          {
+            "node": "Merge into epic branch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Merge into epic branch": {
+      "main": [
+        [
+          {
+            "node": "Read merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read merge": {
+      "main": [
+        [
+          {
+            "node": "Merged?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merged?": {
+      "main": [
+        [
+          {
+            "node": "Close sub-issue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Comment merge failure on PR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comment merge failure on PR": {
+      "main": [
+        [
+          {
+            "node": "Relabel after failed merge",
             "type": "main",
             "index": 0
           }

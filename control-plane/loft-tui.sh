@@ -27,8 +27,75 @@ header() {
   gum style --bold --border rounded --padding "0 2" "loft-ctl" "$line"
 }
 
+# health_rows — stdin: `loft-ctl health --json`; stdout: TSV rows
+# service, check, tier, URL, result. Failures first, then warn, then ok.
+health_rows() {
+  jq -r '
+    [ .services[] | .service as $s
+      | (if .error then {s: $s, c: "compose", t: "-", u: "-", r: "fail"} else empty end),
+        ((.containers | if type == "object" then . else {} end) as $c
+          | ($c.error // empty | {s: $s, c: "containers", t: "-", u: "-", r: "fail"}),
+            (($c.containers // [])[] | {s: $s, t: "-", u: "-",
+              c: (.name + (if .ok then "" else " [" + .state + (if .health then "/" + .health else "" end) + "]" end)),
+              r: (if .ok then "ok" else "fail" end)}),
+            (($c.missing // [])[] | {s: $s, c: ., t: "-", u: "-", r: "missing"})),
+        (.endpoints[] | {s: $s, t: .tier, u: .url, r: .result,
+          c: (.label + (if .warn_only then " (warn-only)" else "" end))})
+    ]
+    | sort_by([(.r | if . == "ok" then 2 elif . == "warn" then 1 else 0 end), .s])
+    | .[] | [.s, .c, .t, .u, (if .r == "warn" then "warn (warn-only)" else .r end)] | @tsv'
+}
+
+# view_logs service — recent compose logs in a pager.
+view_logs() {
+  local service="$1" base override args=() sudo_cmd=()
+  base="${REPO_DIR}/services/${service}/docker-compose.yml"
+  override="${REPO_DIR}/hosts/${HOST_NAME}/overrides/${service}/docker-compose.override.yml"
+  [[ -f "$base" ]] || return 0
+  args=(-f "$base")
+  [[ -f "$override" ]] && args+=(-f "$override")
+  (( EUID == 0 )) || sudo -n true 2>/dev/null || sudo -v || return 0
+  (( EUID == 0 )) || sudo_cmd=(sudo)
+  "${sudo_cmd[@]}" docker compose "${args[@]}" logs --no-color --tail 200 2>&1 | gum pager
+}
+
+health_view() {
+  local picked=() sudo_cmd=() choice out rc rows row svc result
+  choice="$(gum choose --no-limit --header "Services (none selected = all)" "${SERVICES[@]}")" || return 0
+  [[ -z "$choice" ]] || mapfile -t picked <<< "$choice"
+  (( EUID == 0 )) || sudo_cmd=(sudo)
+  # Prompt for the password before the spinner takes over the TTY; also primes view_logs.
+  (( EUID == 0 )) || sudo -v || return 0
+  out="$(mktemp)"
+  gum spin --title "Waiting for containers and endpoints..." -- \
+    bash -c '"${@:2}" > "$1"' _ "$out" "${sudo_cmd[@]}" "${REPO_DIR}/loft-ctl" health --json "${picked[@]}"
+  rc=$?
+  if ! jq -e . "$out" &>/dev/null; then
+    gum style --foreground 1 "health --json produced no result (exit ${rc})"
+    rm -f "$out"
+    gum input --placeholder "Enter to continue" > /dev/null || true
+    return 0
+  fi
+  rows="$(health_rows < "$out")"
+  rm -f "$out"
+  if (( rc == 0 )); then
+    gum style --foreground 2 "Health: passed"
+  else
+    gum style --foreground 1 "Health: FAILED (exit ${rc})"
+  fi
+  [[ -n "$rows" ]] || return 0
+  # Enter on a failing row opens that service's logs; Esc returns.
+  while row="$(gum table --separator $'\t' --height 20 \
+    --columns service,check,tier,URL,result <<< "$rows")" && [[ -n "$row" ]]; do
+    svc="${row%%[$'\t',]*}"
+    result="${row##*[$'\t',]}"
+    [[ "$result" == ok || "$result" == "warn (warn-only)" ]] || view_logs "$svc"
+  done
+}
+
 # Entries applicable to this host; later tasks append here.
 menu_entries() {
+  echo "Health"
   [[ " ${SCRIPTS[*]:-} " == *" llama-swap "* ]] && echo "llama-swap"
   :
 }
@@ -82,6 +149,7 @@ while true; do
   entries+=("Quit")
   choice="$(gum choose "${entries[@]}")" || exit 0
   case "$choice" in
+    Health) health_view ;;
     Quit|"") exit 0 ;;
     llama-swap) llama_swap_panel ;;
   esac

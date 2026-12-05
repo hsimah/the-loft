@@ -67,6 +67,10 @@ usage() {
 }
 
 if [[ $# -eq 0 ]]; then
+  # Bare loft-ctl on a TTY opens the TUI; otherwise print usage.
+  if [[ -t 0 && -t 1 ]]; then
+    exec bash "${REPO_DIR}/control-plane/loft-tui.sh"
+  fi
   usage
 fi
 

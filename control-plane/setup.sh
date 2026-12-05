@@ -63,6 +63,8 @@ PACKAGES=(git curl ca-certificates jq rsync skopeo kitty-terminfo tmux ncurses-t
 # Off-site backups: restic encrypts, rclone reaches Google Drive. restic must be
 # 0.16 or newer (`forget --keep-yearly unlimited`).
 [[ "${BACKUP_ENABLED:-false}" == "true" ]] && PACKAGES+=(restic rclone)
+# gum (TUI) comes from Debian trixie / Raspberry Pi OS apt (0.14.4); no release fallback.
+PACKAGES+=(gum)
 apt-get update -qq
 apt-get install -y -qq "${PACKAGES[@]}" > /dev/null
 

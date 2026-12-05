@@ -77,7 +77,7 @@ if [[ "$PKG_FAMILY" == fedora ]]; then
   dnf install -y -q --setopt=install_weak_deps=False "${PACKAGES[@]}" > /dev/null
   systemctl enable --now crond.service
 else
-  # gum (TUI) comes from Debian's repos; Fedora hosts are not supported.
+  # gum (TUI) comes from Debian trixie / Raspberry Pi OS apt (0.14.4); no release fallback.
   PACKAGES+=(gum)
   apt-get update -qq
   apt-get install -y -qq "${PACKAGES[@]}" > /dev/null

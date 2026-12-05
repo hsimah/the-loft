@@ -19,10 +19,10 @@
 # run it in tmux under nice and best-effort ionice (idle class starves behind
 # seeding).
 #
-# Env: MEDIA_ROOT (/mammoth), MIN_MB (50; smaller files are ignored).
+# Env: MEDIA_ROOT (/mammoth/media), MIN_MB (50; smaller files are ignored).
 set -euo pipefail
 
-: "${MEDIA_ROOT:=/mammoth}"
+: "${MEDIA_ROOT:=/mammoth/media}"
 : "${MIN_MB:=50}"
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }

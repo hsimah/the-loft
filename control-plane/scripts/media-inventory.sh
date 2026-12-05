@@ -16,15 +16,15 @@
 #   transmission.json       torrent-get: name, downloadDir, status, files
 #   find-errors.txt         unreadable paths, if any
 #
-# Env: MEDIA_ROOT (/mammoth), EXTRA_ROOTS (space-separated dirs holding stray
-# downloads outside MEDIA_ROOT), OUT_DIR, OVERSIZE_GB (20, movies only),
+# Env: MEDIA_ROOT (/mammoth/media), EXTRA_ROOTS (space-separated dirs holding
+# stray downloads outside MEDIA_ROOT), OUT_DIR, OVERSIZE_GB (20, movies only),
 # LIDARR_URL (empty skips Lidarr), LIDARR_API_KEY (else read from
 # LIDARR_CONFIG, with sudo if needed), TRANSMISSION_URL (empty skips),
 # TRANSMISSION_AUTH (user:pass, if RPC auth is on). API fetches are
 # best-effort: a failure is reported and the rest still runs.
 set -euo pipefail
 
-: "${MEDIA_ROOT:=/mammoth}"
+: "${MEDIA_ROOT:=/mammoth/media}"
 : "${OUT_DIR:=${HOME}/media-inventory-$(date +%F)}"
 : "${OVERSIZE_GB:=20}"
 : "${LIDARR_URL=https://lidarr.loft.hsimah.com}"

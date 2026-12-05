@@ -17,10 +17,10 @@ services:
     volumes:
       - /opt/pawpcorn/config:/config
       - /mammoth/pawpcorn/transcode:/transcode
-      - /mammoth/library/movies:/data/Movies
-      - /mammoth/library/tv:/data/TV
-      - /mammoth/library/music:/data/Music
-      - /mammoth/library/videos:/data/Videos
-      - /mammoth/library/stand-up:/data/Stand Up
+      - /mammoth/media/library/movies:/data/Movies
+      - /mammoth/media/library/tv:/data/TV
+      - /mammoth/media/library/music:/data/Music
+      - /mammoth/media/library/videos:/data/Videos
+      - /mammoth/media/library/stand-up:/data/Stand Up
     devices:
       - /dev/dri:/dev/dri

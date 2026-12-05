@@ -11,4 +11,4 @@ ionice -c2 -n7 nice loft-ctl -s media-hardlink --apply
 - A pair is a download and a library file of the same size, unique on both sides and over `MIN_MB` (50). Sizes shared by several files are reported as ambiguous and skipped.
 - `--apply` runs `cmp` on each pair and links only identical files, by renaming a new link onto the library path. Pairs that differ are kept and reported. It reads every byte of both files, so a full run takes hours; each file is named before its `cmp` starts. Idle-class `ionice -c3` starves behind seeding, so use best-effort `-c2 -n7`.
 - Reruns skip pairs that are already linked. A library file with another link elsewhere is linked, but frees nothing.
-- New imports still copy until the shared-mount change in [open work](../../plans/maintenance.md) lands, so rerun this after imports until then.
+- Radarr and Sonarr hardlink on import since the [shared mount](../services/stellarr.md#configuration-and-storage). This is for older copies and for files imported outside them.

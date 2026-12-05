@@ -16,6 +16,6 @@ scp space-needle:media-inventory-<date>.tar.gz .
 
 - A matching inode means a download and a library file are already hardlinked. Matching sizes with `nlink` 1 means a copy, which might be relinkable once `cmp` confirms it.
 - Only video torrents seed long-term, so only video copies need hardlinks. Music isn't seeded over BitTorrent, and slskd shares the library, so imported music downloads are deletion candidates. Lidarr retagging is fine.
-- Stray music from before slskd that isn't in `library/music` is invisible to Lidarr. For those files, the paths in `files.tsv` are the only source. Set `EXTRA_ROOTS` for strays outside `/mammoth`.
+- Stray music from before slskd that isn't in `library/music` is invisible to Lidarr. For those files, the paths in `files.tsv` are the only source. Set `EXTRA_ROOTS` for strays outside `/mammoth/media`.
 - The Lidarr API key comes from `LIDARR_API_KEY`, else `/opt/lidarr/config.xml`, read with `sudo` if needed. Set `TRANSMISSION_AUTH=user:pass` if RPC auth is on. To skip either API, set `LIDARR_URL=` or `TRANSMISSION_URL=` to empty. The script header lists the other overrides.
 - Exit 2 means some output is incomplete: an API failed or some paths were unreadable (`find-errors.txt`; rerun with `sudo -E`). `files.tsv` is always written.

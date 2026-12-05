@@ -1,6 +1,6 @@
 # Pawpcorn — Plex
 
-[Compose](../../services/pawpcorn/docker-compose.yml) runs Plex on space-needle with host networking (32400), `/dev/dri` passthrough and libraries from `/mammoth/library`. `https://pawpcorn.loft.hsimah.com` or `http://192.168.86.28:32400/web`.
+[Compose](../../services/pawpcorn/docker-compose.yml) runs Plex on space-needle with host networking (32400), `/dev/dri` passthrough and libraries from `/mammoth/media/library`. `https://pawpcorn.loft.hsimah.com` or `http://192.168.86.28:32400/web`.
 
 ## Configuration and data
 
@@ -8,7 +8,7 @@
 
 - `/opt/pawpcorn/config`: DB, metadata, watch state.
 - `/mammoth/pawpcorn/transcode`: scratch.
-- `/mammoth/library/*` mounted under `/data`.
+- `/mammoth/media/library/*` mounted under `/data`.
 
 First claim needs a fresh `PLEX_CLAIM` from [plex.tv/claim](https://plex.tv/claim). Don't delete Preferences.xml to fix claim problems.
 

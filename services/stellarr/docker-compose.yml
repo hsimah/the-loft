@@ -51,7 +51,7 @@ services:
       - TZ=${TZ}
     volumes:
       - /opt/transmission:/config
-      - /mammoth/downloads:/downloads
+      - /mammoth/media/downloads:/downloads
     restart: unless-stopped
     network_mode: service:vpn
     depends_on:
@@ -75,8 +75,8 @@ services:
       - SLSKD_SHARED_DIR=/music
     volumes:
       - /opt/slskd:/app
-      - /mammoth/downloads:/downloads
-      - /mammoth/library/music:/music:ro
+      - /mammoth/media/downloads:/downloads
+      - /mammoth/media/library/music:/music:ro
     restart: unless-stopped
     network_mode: service:vpn
     depends_on:
@@ -92,8 +92,8 @@ services:
     volumes:
       - /opt/lazylibrarian:/config
       # Match Transmission's paths; preserve originals when importing for seeding.
-      - /mammoth/downloads:/downloads
-      - /mammoth/library/audiobooks:/audiobooks
+      - /mammoth/media/downloads:/downloads
+      - /mammoth/media/library/audiobooks:/audiobooks
     healthcheck:
       # Basic-auth challenges also prove the web server is ready.
       test: ["CMD-SHELL", "code=$$(curl --silent --location --max-time 5 --output /dev/null --write-out '%{http_code}' http://127.0.0.1:5299/) && { [ \"$$code\" = 200 ] || [ \"$$code\" = 401 ]; }"]
@@ -122,7 +122,7 @@ services:
     volumes:
       - /opt/audiobookshelf/config:/config
       - /opt/audiobookshelf/metadata:/metadata
-      - /mammoth/library/audiobooks:/audiobooks:ro
+      - /mammoth/media/library/audiobooks:/audiobooks:ro
     networks:
       - loft-proxy
     restart: unless-stopped
@@ -152,8 +152,9 @@ services:
       - TZ=${TZ}
     volumes:
       - /opt/radarr:/config
-      - /mammoth/library/movies:/movies
-      - /mammoth/downloads:/downloads
+      # One mount for downloads and library, so imports hardlink. Transmission
+      # reports /downloads/...: a remote path mapping turns it into /data/downloads/.
+      - /mammoth/media:/data
     restart: unless-stopped
     networks:
       - loft-proxy
@@ -174,8 +175,8 @@ services:
       - TZ=${TZ}
     volumes:
       - /opt/sonarr:/config
-      - /mammoth/library/tv:/tv
-      - /mammoth/downloads:/downloads
+      # Shared mount for hardlinked imports; see radarr.
+      - /mammoth/media:/data
     restart: unless-stopped
     networks:
       - loft-proxy
@@ -203,8 +204,8 @@ services:
       - TZ=${TZ}
     volumes:
       - /opt/lidarr:/config
-      - /mammoth/library/music:/music
-      - /mammoth/downloads:/downloads
+      # Shared mount for hardlinked imports; see radarr.
+      - /mammoth/media:/data
     restart: unless-stopped
     networks:
       - loft-proxy
@@ -228,8 +229,9 @@ services:
       - TZ=${TZ}
     volumes:
       - /opt/bazarr:/config
-      - /mammoth/library/movies:/movies
-      - /mammoth/library/tv:/tv
+      # Same container paths as Radarr and Sonarr, so no path mappings.
+      - /mammoth/media/library/movies:/data/library/movies
+      - /mammoth/media/library/tv:/data/library/tv
     restart: unless-stopped
     networks:
       - loft-proxy

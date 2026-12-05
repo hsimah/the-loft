@@ -6,9 +6,13 @@ Only **Transmission and slskd** use `network_mode: service:vpn`. Everything else
 
 ## Configuration and storage
 
-[.env.example](../../services/stellarr/.env.example): NordLynx key, `PUID`/`PGID`, timezone, Soulseek credentials. Config lives in `/opt/<product>`. Downloads mount as `/downloads`; libraries mount separately as `/movies`, `/tv`, `/music`, `/audiobooks`.
+[.env.example](../../services/stellarr/.env.example): NordLynx key, `PUID`/`PGID`, timezone, Soulseek credentials. Config lives in `/opt/<product>`. Media lives under `/mammoth/media`: `downloads/` and `library/<kind>`.
 
-`/mammoth/downloads` layout: `complete/<importing app>` and `incomplete/<download client>`. Transmission's incomplete dir is global, so per-app separation happens only on completion.
+- Radarr, Sonarr and Lidarr mount `/mammoth/media` as `/data`, so downloads and library share one mount and imports hardlink ([Servarr guide](https://github.com/Servarr/Wiki/blob/master/docker-guide.md)). Root folders are `/data/library/{movies,tv,music}`. Each app has a remote path mapping (host `host.docker.internal`, remote `/downloads/`, local `/data/downloads/`), because the download clients report `/downloads/...`. Keep "Use Hardlinks instead of Copy" on. An import shows link count 2 (`stat -c %h`).
+- Transmission, slskd and LazyLibrarian mount `downloads` as `/downloads`. slskd shares the music library read-only as `/music`. LazyLibrarian copies audiobooks into `/audiobooks`.
+- Bazarr mounts the movie and TV libraries at the same paths as Radarr and Sonarr, so it needs no path mappings.
+
+`downloads` layout: `complete/<importing app>` and `incomplete/<download client>`. Transmission's incomplete dir is global, so per-app separation happens only on completion.
 
 | Client | Complete | Incomplete | Set in |
 | --- | --- | --- | --- |
@@ -16,7 +20,7 @@ Only **Transmission and slskd** use `network_mode: service:vpn`. Everything else
 | slskd | `/downloads/complete/lidarr` | `/downloads/incomplete/slskd` | Compose env; keep `directories` out of `slskd.yml`, which would override it |
 | LazyLibrarian (via Transmission) | `/downloads/complete/audiobooks` | Transmission's | LazyLibrarian config |
 
-**Imports are copies, not hardlinks**: separate container mounts break hardlinks even on one XFS volume ([Servarr guide](https://github.com/Servarr/Wiki/blob/master/docker-guide.md)). Torrent retention is manual; [media-inventory.sh](../scripts/media-inventory.md) maps copies, shared inodes and oversized movies; [radarr-oversized.sh](../scripts/radarr-oversized.md) removes movies over 20 GB for a smaller grab; [media-hardlink.sh](../scripts/media-hardlink.md) relinks existing copies.
+Torrent retention is manual. [media-inventory.sh](../scripts/media-inventory.md) maps copies, shared inodes and oversized movies; [radarr-oversized.sh](../scripts/radarr-oversized.md) removes movies over 20 GB for a smaller grab; [media-hardlink.sh](../scripts/media-hardlink.md) relinks older copies.
 
 ## VPN
 

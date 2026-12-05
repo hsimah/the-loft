@@ -52,8 +52,10 @@ script_schedule() {
       echo "scheduled (cron); last log: $(tail -n1 "$log")"
       return
     fi
-    last="$({ journalctl -t CRON --no-pager 2>/dev/null || cat /var/log/syslog 2>/dev/null; } \
-      | grep -E "loft-ctl -s ${name}( |\)|\$)" | tail -n1)"
+    last="$(journalctl -t CRON --no-pager 2>/dev/null | grep -E "loft-ctl -s ${name}( |\)|\$)" | tail -n1)"
+    if [[ -z "$last" ]]; then
+      last="$(grep -E "loft-ctl -s ${name}( |\)|\$)" /var/log/syslog 2>/dev/null | tail -n1)"
+    fi
     echo "scheduled (cron); last run: ${last:-not readable}"
     return
   fi
@@ -61,12 +63,13 @@ script_schedule() {
 }
 
 scripts_panel() {
-  local s desc rows choice name args rc
+  local s desc rows choice name args rc listing
+  listing="$("${REPO_DIR}/loft-ctl" -s 2>/dev/null)"
   while true; do
     clear
     rows=()
     for s in "${SCRIPTS[@]}"; do
-      desc="$("${REPO_DIR}/loft-ctl" -s 2>/dev/null | awk -v n="$s" '$1 == n { $1 = ""; sub(/^ +/, ""); print }')"
+      desc="$(awk -v n="$s" '$1 == n { $1 = ""; sub(/^ +/, ""); print }' <<<"$listing")"
       rows+=("${s} — ${desc} [$(script_schedule "$s")]")
     done
     choice="$(gum choose "${rows[@]}" "Back")" || return 0

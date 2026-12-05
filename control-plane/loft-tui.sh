@@ -37,6 +37,8 @@ menu_entries() {
   if can_deploy clog || can_deploy pawst; then
     echo "Deploy"
   fi
+  [[ " ${SCRIPTS[*]:-} " == *" llama-swap "* ]] && echo "llama-swap"
+  :
 }
 
 pause() {
@@ -94,6 +96,45 @@ deploy_menu() {
   esac
 }
 
+LS=("${REPO_DIR}/loft-ctl" -s llama-swap)
+
+# Run a script command and show its output or error; never exits the TUI.
+show() {
+  local out rc=0
+  out="$("$@" 2>&1)" || rc=$?
+  printf '%s\n' "$out"
+  ((rc == 0)) || printf '[exit %s] failed\n' "$rc"
+  gum confirm --affirmative "OK" --negative "" "Done" || true
+}
+
+llama_swap_panel() {
+  local a m st rc
+  while true; do
+    a="$(gum choose "Status" "Unload a model" "Tail logs" "Back")" || return 0
+    case "$a" in
+      Status) show "${LS[@]}" status ;;
+      "Unload a model")
+        st="$("${LS[@]}" status 2>&1)" || { show "${LS[@]}" status; continue; }
+        [[ "$st" == *$'\t'* ]] || { show "${LS[@]}" status; continue; }
+        m="$(cut -f1 <<< "$st" | gum choose)" || continue
+        if "${LS[@]}" busy "$m" &>/dev/null; then
+          gum confirm "${m} is processing requests. Unload anyway?" || continue
+        fi
+        show "${LS[@]}" unload "$m"
+        ;;
+      "Tail logs")
+        # no-op INT handler: Ctrl-C stops the tail without exiting the TUI
+        trap : INT
+        rc=0
+        "${LS[@]}" logs || rc=$?
+        trap - INT
+        ((rc == 0 || rc == 130)) || { echo "logs failed (exit $rc)"; sleep 2; }
+        ;;
+      *) return 0 ;;
+    esac
+  done
+}
+
 while true; do
   clear
   header
@@ -106,5 +147,6 @@ while true; do
   case "$choice" in
     Deploy) deploy_menu ;;
     Quit|"") exit 0 ;;
+    llama-swap) llama_swap_panel ;;
   esac
 done

@@ -30,15 +30,20 @@ header() {
 # Dashboard: one row per service, rolled up from `loft-ctl status --json`:
 # up = ok; down = no running container; degraded = anything else.
 dashboard() {
-  local json
-  if ! json="$("${REPO_DIR}/loft-ctl" status --json 2>&1)"; then
+  local json errf
+  errf="$(mktemp)"
+  # stdout only is JSON; status exits 1 with valid JSON when a service is broken.
+  json="$("${REPO_DIR}/loft-ctl" status --json 2>"$errf")"
+  if ! jq -e '.services' >/dev/null 2>&1 <<<"$json"; then
     echo "[ERROR] loft-ctl status failed:" >&2
-    echo "$json" >&2
+    cat "$errf" >&2
+    rm -f "$errf"
     return 1
   fi
+  rm -f "$errf"
   jq -r '.services[] | [.service,
       (if .ok then "up"
-       elif ([.containers[] | select(.state == "running")] | length) == 0 then "down"
+       elif ([(.containers // [])[] | select(.state == "running")] | length) == 0 then "down"
        else "degraded" end)] | "\(.[0])\t\(.[1])"' <<<"$json" |
     while IFS=$'\t' read -r svc state; do
       printf '%-24s %s\n' "$svc" "$state"

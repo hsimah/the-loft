@@ -47,7 +47,9 @@ pause() {
 # exit status before returning to the menu.
 run_deploy() {
   local rc=0
+  trap ':' INT
   "${REPO_DIR}/loft-ctl" deploy "$@" || rc=$?
+  trap - INT
   echo
   echo "deploy exit status: ${rc}"
   pause
@@ -58,7 +60,9 @@ deploy_clog() {
   local args=()
   version="$(gum input --placeholder "Clog version (empty = latest)")" || return 0
   [[ -n "$version" ]] && args=("$version")
+  trap ':' INT
   "${REPO_DIR}/loft-ctl" deploy clog --plan "${args[@]}" || rc=$?
+  trap - INT
   if [[ $rc -ne 0 ]]; then
     echo "plan exit status: ${rc}"
     pause

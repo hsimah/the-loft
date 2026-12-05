@@ -49,3 +49,7 @@ The header also shows `DIRTY` for uncommitted changes and ahead/behind against t
 
 **Update** asks in turn: confirmation if the tree is dirty, `--no-pull`, a remote-branch picker (skipped with `--no-pull`; confirms that scheduled `-s` jobs follow the checkout when the branch differs from the current one) and services. It then shows (shell-quoted) and runs the equivalent CLI command: `loft-ctl update [--branch <b>|--no-pull] <services>`. `main` is the CLI default, so `--branch` is omitted for it. It ends with a success or failure line and the exit code on failure.
 
+### Logs
+
+**Logs** picks a service from the host's `SERVICES`, then a Compose service from `status --json` (stopped ones included; a service with no container yet shows a hint instead), then a mode. Commands use `compose_args_for`, so overrides apply. **Follow** runs `docker compose logs -f --tail 200`: inside tmux in a side pane that closes when the follow stops (the menu stays usable), otherwise in the foreground, where Ctrl-C returns to the menu. **Snapshot** shows the last 200 lines in `gum pager`.
+

@@ -54,13 +54,15 @@ view_logs() {
   [[ -f "$base" ]] || return 0
   args=(-f "$base")
   [[ -f "$override" ]] && args+=(-f "$override")
+  (( EUID == 0 )) || sudo -n true 2>/dev/null || sudo -v || return 0
   (( EUID == 0 )) || sudo_cmd=(sudo)
   "${sudo_cmd[@]}" docker compose "${args[@]}" logs --no-color --tail 200 2>&1 | gum pager
 }
 
 health_view() {
-  local picked=() sudo_cmd=() out rc rows row svc
-  mapfile -t picked < <(gum choose --no-limit --header "Services (none selected = all)" "${SERVICES[@]}")
+  local picked=() sudo_cmd=() choice out rc rows row svc result
+  choice="$(gum choose --no-limit --header "Services (none selected = all)" "${SERVICES[@]}")" || return 0
+  [[ -z "$choice" ]] || mapfile -t picked <<< "$choice"
   (( EUID == 0 )) || sudo_cmd=(sudo)
   # Prompt for the password before the spinner takes over the TTY; also primes view_logs.
   (( EUID == 0 )) || sudo -v || return 0
@@ -86,7 +88,8 @@ health_view() {
   while row="$(gum table --separator $'\t' --height 20 \
     --columns service,check,tier,URL,result <<< "$rows")" && [[ -n "$row" ]]; do
     svc="${row%%[$'\t',]*}"
-    [[ "$row" == *ok || "$row" == *"(warn-only)" ]] || view_logs "$svc"
+    result="${row##*[$'\t',]}"
+    [[ "$result" == ok || "$result" == "warn (warn-only)" ]] || view_logs "$svc"
   done
 }
 

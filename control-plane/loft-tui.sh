@@ -27,9 +27,76 @@ header() {
   gum style --bold --border rounded --padding "0 2" "loft-ctl" "$line"
 }
 
+# ─── Scripts panel ────────────────────────────────────────────────────────────
+# Scheduled = a systemd service or /etc/cron.d/loft-* entry running
+# `loft-ctl -s <name>`. Last run: timer trigger time, else the last line of the
+# cron entry's log redirect, else not readable.
+script_schedule() {
+  local name="$1" f log last
+  f="$(grep -lsE "loft-ctl -s ${name}( |\$)" /etc/systemd/system/*.service 2>/dev/null | head -n1)"
+  if [[ -n "$f" ]]; then
+    f="$(basename "$f" .service).timer"
+    last="$(systemctl show "$f" -p LastTriggerUSec --value 2>/dev/null)"
+    echo "scheduled (systemd ${f}); last run: ${last:-unknown}"
+    return
+  fi
+  f="$(grep -lsE "loft-ctl -s ${name}( |\$)" /etc/cron.d/loft-* 2>/dev/null | head -n1)"
+  if [[ -n "$f" ]]; then
+    log="$(grep -oE ">> *[^ ]+" "$f" | head -n1 | sed 's/^>> *//')"
+    if [[ -n "$log" && -r "$log" ]]; then
+      echo "scheduled (cron); last log: $(tail -n1 "$log")"
+    else
+      echo "scheduled (cron); last run: not readable"
+    fi
+    return
+  fi
+  echo "not scheduled"
+}
+
+scripts_panel() {
+  local s desc rows choice name args rc
+  while true; do
+    clear
+    rows=()
+    for s in "${SCRIPTS[@]}"; do
+      desc="$("${REPO_DIR}/loft-ctl" -s 2>/dev/null | awk -v n="$s" '$1 == n { $1 = ""; sub(/^ +/, ""); print }')"
+      rows+=("${s} — ${desc} [$(script_schedule "$s")]")
+    done
+    choice="$(gum choose "${rows[@]}" "Back")" || return 0
+    [[ "$choice" == Back || -z "$choice" ]] && return 0
+    name="${choice%% — *}"
+    while true; do
+      clear
+      echo "$choice"
+      case "$(gum choose "Run" "Show --help" "Back")" in
+        "Show --help")
+          "${REPO_DIR}/loft-ctl" -s "$name" --help 2>&1 | gum pager || true
+          ;;
+        Run)
+          args="$(gum input --placeholder "arguments (optional)")" || break
+          # Word-split on purpose: the operator types a plain argument list.
+          # Scripts needing root get sudo's prompt from loft-ctl on this TTY.
+          # shellcheck disable=SC2086
+          "${REPO_DIR}/loft-ctl" -s "$name" $args
+          rc=$?
+          if (( rc == 0 )); then
+            echo "[exit 0]"
+          else
+            echo "[FAILED: exit ${rc}]"
+          fi
+          gum input --placeholder "Enter to return" >/dev/null || true
+          break
+          ;;
+        *) break ;;
+      esac
+    done
+  done
+}
+
 # Entries applicable to this host; later tasks append here.
 menu_entries() {
-  :
+  (( ${#SCRIPTS[@]} > 0 )) && echo "Scripts"
+  return 0
 }
 
 while true; do
@@ -43,5 +110,6 @@ while true; do
   choice="$(gum choose "${entries[@]}")" || exit 0
   case "$choice" in
     Quit|"") exit 0 ;;
+    Scripts) scripts_panel ;;
   esac
 done

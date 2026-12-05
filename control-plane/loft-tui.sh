@@ -90,10 +90,14 @@ do_update() {
   mapfile -t services <<<"$svc_list"
   args+=("${services[@]}")
 
-  gum style --bold "loft-ctl ${args[*]}"
+  gum style --bold "$(printf '%q ' loft-ctl "${args[@]}")"
   rc=0
   "${REPO_DIR}/loft-ctl" "${args[@]}" || rc=$?
-  gum style --bold "loft-ctl update exited ${rc}"
+  if (( rc == 0 )); then
+    gum style --foreground 2 "Update succeeded"
+  else
+    gum style --foreground 1 "Update failed (exit ${rc})"
+  fi
   pause
 }
 

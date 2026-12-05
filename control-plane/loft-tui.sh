@@ -103,10 +103,180 @@ scripts_panel() {
   done
 }
 
-# Entries applicable to this host; later tasks append here.
+# Same condition `loft-ctl deploy` accepts: Viking with the app in SERVICES.
+can_deploy() {
+  [[ "$HOST_NAME" == viking && " ${SERVICES[*]} " == *" $1 "* ]]
+}
+
+# health_rows — stdin: `loft-ctl health --json`; stdout: TSV rows
+# service, check, tier, URL, result. Failures first, then warn, then ok.
+health_rows() {
+  jq -r '
+    [ .services[] | .service as $s
+      | (if .error then {s: $s, c: "compose", t: "-", u: "-", r: "fail"} else empty end),
+        ((.containers | if type == "object" then . else {} end) as $c
+          | ($c.error // empty | {s: $s, c: "containers", t: "-", u: "-", r: "fail"}),
+            (($c.containers // [])[] | {s: $s, t: "-", u: "-",
+              c: (.name + (if .ok then "" else " [" + .state + (if .health then "/" + .health else "" end) + "]" end)),
+              r: (if .ok then "ok" else "fail" end)}),
+            (($c.missing // [])[] | {s: $s, c: ., t: "-", u: "-", r: "missing"})),
+        (.endpoints[] | {s: $s, t: .tier, u: .url, r: .result,
+          c: (.label + (if .warn_only then " (warn-only)" else "" end))})
+    ]
+    | sort_by([(.r | if . == "ok" then 2 elif . == "warn" then 1 else 0 end), .s])
+    | .[] | [.s, .c, .t, .u, (if .r == "warn" then "warn (warn-only)" else .r end)] | @tsv'
+}
+
+# view_logs service — recent compose logs in a pager.
+view_logs() {
+  local service="$1" base override args=() sudo_cmd=()
+  base="${REPO_DIR}/services/${service}/docker-compose.yml"
+  override="${REPO_DIR}/hosts/${HOST_NAME}/overrides/${service}/docker-compose.override.yml"
+  [[ -f "$base" ]] || return 0
+  args=(-f "$base")
+  [[ -f "$override" ]] && args+=(-f "$override")
+  (( EUID == 0 )) || sudo -n true 2>/dev/null || sudo -v || return 0
+  (( EUID == 0 )) || sudo_cmd=(sudo)
+  "${sudo_cmd[@]}" docker compose "${args[@]}" logs --no-color --tail 200 2>&1 | gum pager
+}
+
+health_view() {
+  local picked=() sudo_cmd=() choice out rc rows row svc result
+  choice="$(gum choose --no-limit --header "Services (none selected = all)" "${SERVICES[@]}")" || return 0
+  [[ -z "$choice" ]] || mapfile -t picked <<< "$choice"
+  (( EUID == 0 )) || sudo_cmd=(sudo)
+  # Prompt for the password before the spinner takes over the TTY; also primes view_logs.
+  (( EUID == 0 )) || sudo -v || return 0
+  out="$(mktemp)"
+  gum spin --title "Waiting for containers and endpoints..." -- \
+    bash -c '"${@:2}" > "$1"' _ "$out" "${sudo_cmd[@]}" "${REPO_DIR}/loft-ctl" health --json "${picked[@]}"
+  rc=$?
+  if ! jq -e . "$out" &>/dev/null; then
+    gum style --foreground 1 "health --json produced no result (exit ${rc})"
+    rm -f "$out"
+    gum input --placeholder "Enter to continue" > /dev/null || true
+    return 0
+  fi
+  rows="$(health_rows < "$out")"
+  rm -f "$out"
+  if (( rc == 0 )); then
+    gum style --foreground 2 "Health: passed"
+  else
+    gum style --foreground 1 "Health: FAILED (exit ${rc})"
+  fi
+  [[ -n "$rows" ]] || return 0
+  # Enter on a failing row opens that service's logs; Esc returns.
+  while row="$(gum table --separator $'\t' --height 20 \
+    --columns service,check,tier,URL,result <<< "$rows")" && [[ -n "$row" ]]; do
+    svc="${row%%[$'\t',]*}"
+    result="${row##*[$'\t',]}"
+    [[ "$result" == ok || "$result" == "warn (warn-only)" ]] || view_logs "$svc"
+  done
+}
+
+# Entries applicable to this host.
 menu_entries() {
+  if can_deploy clog || can_deploy pawst; then
+    echo "Deploy"
+  fi
+  echo "Health"
+  [[ " ${SCRIPTS[*]:-} " == *" llama-swap "* ]] && echo "llama-swap"
   (( ${#SCRIPTS[@]} > 0 )) && echo "Scripts"
-  return 0
+  :
+}
+
+pause() {
+  gum input --placeholder "Press Enter to return to the menu" >/dev/null || true
+}
+
+# Run loft-ctl deploy in the foreground (sudo prompts work), then show the
+# exit status before returning to the menu.
+run_deploy() {
+  local rc=0
+  trap ':' INT
+  "${REPO_DIR}/loft-ctl" deploy "$@" || rc=$?
+  trap - INT
+  echo
+  echo "deploy exit status: ${rc}"
+  pause
+}
+
+deploy_clog() {
+  local version rc=0
+  local args=()
+  version="$(gum input --placeholder "Clog version (empty = latest)")" || return 0
+  [[ -n "$version" ]] && args=("$version")
+  trap ':' INT
+  "${REPO_DIR}/loft-ctl" deploy clog --plan "${args[@]}" || rc=$?
+  trap - INT
+  if [[ $rc -ne 0 ]]; then
+    echo "plan exit status: ${rc}"
+    pause
+    return 0
+  fi
+  gum confirm "Deploy Clog ${version:-latest} per the plan above?" || return 0
+  run_deploy clog "${args[@]}"
+}
+
+deploy_pawst() {
+  local site=hsimah tag current
+  local args=()
+  current="$(cat "/var/lib/loft/deploy/pawst-${site}.version" 2>/dev/null || echo unknown)"
+  echo "Pawst ${site}: currently deployed tag ${current}"
+  tag="$(gum input --placeholder "Pawst tag (empty = latest)")" || return 0
+  [[ -n "$tag" ]] && args=("$tag")
+  gum confirm "Deploy Pawst ${site} ${tag:-latest} (current: ${current})?" || return 0
+  run_deploy pawst "$site" "${args[@]}"
+}
+
+deploy_menu() {
+  local apps=() pick
+  can_deploy clog && apps+=("Clog")
+  can_deploy pawst && apps+=("Pawst")
+  pick="$(gum choose "${apps[@]}" "Back")" || return 0
+  case "$pick" in
+    Clog) deploy_clog ;;
+    Pawst) deploy_pawst ;;
+  esac
+}
+
+LS=("${REPO_DIR}/loft-ctl" -s llama-swap)
+
+# Run a script command and show its output or error; never exits the TUI.
+show() {
+  local out rc=0
+  out="$("$@" 2>&1)" || rc=$?
+  printf '%s\n' "$out"
+  ((rc == 0)) || printf '[exit %s] failed\n' "$rc"
+  gum confirm --affirmative "OK" --negative "" "Done" || true
+}
+
+llama_swap_panel() {
+  local a m st rc
+  while true; do
+    a="$(gum choose "Status" "Unload a model" "Tail logs" "Back")" || return 0
+    case "$a" in
+      Status) show "${LS[@]}" status ;;
+      "Unload a model")
+        st="$("${LS[@]}" status 2>&1)" || { show "${LS[@]}" status; continue; }
+        [[ "$st" == *$'\t'* ]] || { show "${LS[@]}" status; continue; }
+        m="$(cut -f1 <<< "$st" | gum choose)" || continue
+        if "${LS[@]}" busy "$m" &>/dev/null; then
+          gum confirm "${m} is processing requests. Unload anyway?" || continue
+        fi
+        show "${LS[@]}" unload "$m"
+        ;;
+      "Tail logs")
+        # no-op INT handler: Ctrl-C stops the tail without exiting the TUI
+        trap : INT
+        rc=0
+        "${LS[@]}" logs || rc=$?
+        trap - INT
+        ((rc == 0 || rc == 130)) || { echo "logs failed (exit $rc)"; sleep 2; }
+        ;;
+      *) return 0 ;;
+    esac
+  done
 }
 
 while true; do
@@ -119,7 +289,10 @@ while true; do
   entries+=("Quit")
   choice="$(gum choose "${entries[@]}")" || exit 0
   case "$choice" in
+    Deploy) deploy_menu ;;
+    Health) health_view ;;
     Quit|"") exit 0 ;;
     Scripts) scripts_panel ;;
+    llama-swap) llama_swap_panel ;;
   esac
 done

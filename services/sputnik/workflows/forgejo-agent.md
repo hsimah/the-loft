@@ -4,9 +4,10 @@ n8n workflows that run Claude Code on Forgejo issues and pull requests, driven b
 
 | Workflow | Webhook path | Trigger | Runs | Then |
 |---|---|---|---|---|
-| [coding](forgejo-agent-coding.json) | `forgejo-issue-label` | `agent:ready` on an open issue | Refuses a blocked issue; otherwise `implement` on `claude/issue-<n>`, from its [epic](#epics) branch if it has one | Opens a PR labelled `agent:review` (into the epic branch, if any) and links it on the issue; on failure, comments and labels the issue `agent:needs-human`; a blocked issue loses `agent:ready` with a comment naming its blockers |
-| [review](forgejo-agent-review.json) | `forgejo-pull-request-label` | `agent:review` on an open PR from a `claude/` branch in the same repository | [CI gate](#ci-gate), then `review` (read-only) | Posts the review; `agent:human` and a review request to you on approve, `agent:changes` on changes, `agent:needs-human` on a bad verdict or at the [round limit](#rounds). An approved epic sub-PR is merged into the epic branch and its issue closed |
-| [rework](forgejo-agent-rework.json) | `forgejo-pull-request-rework` | `agent:changes` (or `agent:nits`, [nits](#nits)) on an open PR from a `claude/` branch in the same repository, with a `rodnik` review (Claude or CI) or your comments to act on | [CI check](#ci-gate), then `rework` on the PR's branch, after merging its base in ([conflicts](#conflicts)) | Comments the pushed commit and relabels `agent:review`; also `agent:review` when Claude finds nothing to change (a clean merge is still pushed); otherwise `agent:needs-human` |
+| [coding](forgejo-agent-coding.json) | `forgejo-issue-label` | `agent:ready` on an open issue | Refuses a blocked issue; otherwise claims it and starts the implement workflow once per [model](#models) | A blocked issue loses `agent:ready` with a comment naming its blockers |
+| [implement](forgejo-agent-implement.json) | none (called by coding) | One model's run for a claimed issue | `implement` on `<model>/issue-<n>`, from its [epic](#epics) branch if it has one | Opens a PR labelled `agent:review` (into the epic branch, if any) and links it on the issue; on failure, comments and labels the issue `agent:needs-human`. The last run to finish removes `agent:working` |
+| [review](forgejo-agent-review.json) | `forgejo-pull-request-label` | `agent:review` on an open PR from a `claude/` or `qwen/` branch in the same repository | [CI gate](#ci-gate), then `review` (read-only) | Posts the review; `agent:human` and a review request to you on approve, `agent:changes` on changes, `agent:needs-human` on a bad verdict or at the [round limit](#rounds). An approved epic sub-PR is merged into the epic branch and its issue closed |
+| [rework](forgejo-agent-rework.json) | `forgejo-pull-request-rework` | `agent:changes` (or `agent:nits`, [nits](#nits)) on an open PR from a `claude/` or `qwen/` branch in the same repository, with a `rodnik` review (Claude or CI) or your comments to act on | [CI check](#ci-gate), then `rework` on the PR's branch, after merging its base in ([conflicts](#conflicts)) | Comments the pushed commit and relabels `agent:review`; also `agent:review` when Claude finds nothing to change (a clean merge is still pushed); otherwise `agent:needs-human` |
 | [ci](forgejo-agent-ci.json) | `forgejo-action-run` | A finished Actions run on the head commit of a PR at `agent:ci` | nothing | Relabels `agent:review` once a status failed or none is pending |
 | [epic](forgejo-agent-epic.json) | `forgejo-agent-epic` | Any label change on an open issue labelled `agent:epic` by you; any issue closing | nothing | Creates the epic branch, ticks closed sub-issues on the epic, labels ready sub-issues `agent:ready`; opens the epic PR once all are closed |
 
@@ -54,6 +55,10 @@ An epic is an issue labelled `agent:epic`; its sub-issues are the issues that bl
 - **Done:** once every sub-issue is closed, `rodnik` opens the epic branch → default branch PR (`Closes #<epic>`), labels it `agent:human` and requests your review. `agent:review` and `agent:changes` work on it as on any agent PR.
 - **Restart:** a sub-issue left at `agent:needs-human` holds no slot. After resolving it, add `agent:ready` yourself, or remove and re-add `agent:epic` to re-run the schedule.
 
+## Models
+
+`model:claude` and `model:qwen` on an issue choose who implements it; none means Claude. With both, each model implements it on its own branch (`claude/issue-<n>`, `qwen/issue-<n>`) in a separate run, and you get two PRs titled `[claude] …` and `[qwen] …`, each `Closes #<n>`: merge one and close the other. Rework of a `qwen/` PR also runs Qwen; review is always Opus. An epic sub-issue gets one model: Claude if both are set. Models, timeouts and llama-swap settings are in the [forced command](../claude-headless/claude-headless-ssh-command).
+
 ## Gates
 
 - `agent:ready` counts from `hsimah`, or from `rodnik` (the epic schedule), and only on an issue `hsimah` wrote; the timeline is rechecked, so the payload alone cannot trigger a run. `agent:epic` counts only from `hsimah` on an epic `hsimah` wrote.
@@ -62,10 +67,10 @@ An epic is an issue labelled `agent:epic`; its sub-issues are the issues that bl
 
 ## Setup
 
-1. Give each repository the ten `agent:*` labels above with [kennl-agent-ready.sh](../../../control-plane/scripts/kennl-agent-ready.sh) ([repositories](../../../docs/automation/coding-agents.md#repositories)); a claim fails if its label is missing.
+1. Give each repository the ten `agent:*` labels above and `model:claude`, `model:qwen` with [kennl-agent-ready.sh](../../../control-plane/scripts/kennl-agent-ready.sh) ([repositories](../../../docs/automation/coding-agents.md#repositories)); a claim fails if its label is missing.
 2. Credentials in n8n, before importing (the exports name them but hold no secrets):
    - `Forgejo webhook (inbound)`: Header Auth that the webhook triggers check. Its value goes in each Forgejo webhook's Authorization header.
    - `Forgejo credential (rodnik)`: Header Auth carrying `rodnik`'s Forgejo API token.
    - `SSH Private Key account`: `rodnik@space-needle` with the private half of [n8n_rodnik_ed25519.pub](../claude-headless/n8n_rodnik_ed25519.pub).
-3. Import each file (⋯ → Import from File), reselect the credentials on the nodes, then publish.
+3. Import each file (⋯ → Import from File), reselect the credentials on the nodes, then publish. In coding, point **Implement with each model** at the imported implement workflow.
 4. In Forgejo, add a system webhook (Site Administration → Webhooks) per workflow pointing at its production URL (`https://n8n.loft.hsimah.com/webhook/<path>`), with the Authorization header from step 2, for the custom event **Issue Label** (coding), **Issues** and **Issue Label** (epic), **Pull Request Label** (review and rework) or **Workflow run events: Success** and **Failure** (ci; not the deprecated action run events). Forgejo refuses private addresses by default, so its `app.ini` `[webhook] ALLOWED_HOST_LIST` must admit n8n.

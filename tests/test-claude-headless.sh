@@ -4,7 +4,7 @@
 # rework merges the base in (up to date, clean, conflicted), refuses to commit
 # leftover conflict markers, treats "nothing to change" as success, finds the
 # JSON after prose, and review merges nothing. An epic branch can be the base;
-# other bases are refused.
+# other bases are refused. qwen/ branches run the local model.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,6 +20,7 @@ mkdir -p "$MOCK_BIN"
 # podman run ... --volume <workspace>:/workspace:rw ...: save the prompt, let
 # $FAKE_CLAUDE edit the workspace, and print what Claude would.
 mock podman '
+printf "%s\n" "$@" > "$PODMAN_ARGS_LOG"
 workspace=""
 for argument in "$@"; do
   [[ "$argument" == *:/workspace:r[ow] ]] && workspace="${argument%:/workspace:*}"
@@ -56,7 +57,7 @@ seed_commit() { # branch file content
 fake_claude() { # script body; $1 is the workspace
   FAKE_CLAUDE="$CASE/fake-claude.sh"
   printf '%s\n' "$1" > "$FAKE_CLAUDE"
-  export FAKE_CLAUDE PROMPT_LOG="$CASE/prompt.txt"
+  export FAKE_CLAUDE PROMPT_LOG="$CASE/prompt.txt" PODMAN_ARGS_LOG="$CASE/podman-args.txt"
 }
 
 run_command() { # mode [branch] [base]; output in $out
@@ -183,6 +184,25 @@ run_command rework claude/issue-2 claude/epic-9
 assert_contains "$(jq -r .result <<<"$out")" "does not exist" "base: missing branch refused"
 run_command rework claude/issue-2 main
 assert_eq "$(jq -r .base_branch <<<"$out")" main "base: default branch named explicitly"
+
+# qwen/ branches run the local model: llama-swap's URL and key, every model
+# slot pinned, the longer timeout, no Claude token. Review stays Claude's.
+new_case qwen
+fake_claude "printf 'local\n' > \"\$1/qwen.txt\"; echo '$done_json'"
+run_command implement qwen/issue-1
+assert_eq "$(jq -r .outcome <<<"$out")" pushed "qwen implement: pushed"
+assert_eq "$(jq -r .model <<<"$out")" qwen3.5-122b "qwen implement: local model"
+assert_contains "$(cat "$PODMAN_ARGS_LOG")" "ANTHROPIC_BASE_URL=http://helarctos:8080" "qwen: llama-swap URL"
+assert_contains "$(cat "$PODMAN_ARGS_LOG")" "ANTHROPIC_SMALL_FAST_MODEL=qwen3.5-122b" "qwen: small model pinned"
+assert_contains "$(cat "$PODMAN_ARGS_LOG")" "--secret=llama-swap-api-key,type=env,target=ANTHROPIC_AUTH_TOKEN" "qwen: llama-swap key"
+assert_absent "$(cat "$PODMAN_ARGS_LOG")" "claude-code-oauth-token" "qwen: no Claude token"
+assert_contains "$(cat "$PODMAN_ARGS_LOG")" "--timeout=10800" "qwen: longer timeout"
+fake_claude "echo '{\"verdict\": \"approve\"}'"
+run_command review qwen/issue-1
+assert_eq "$(jq -r .model <<<"$out")" opus "qwen review: Claude reviews"
+assert_contains "$(cat "$PODMAN_ARGS_LOG")" "claude-code-oauth-token" "qwen review: Claude token"
+run_command implement other/issue-1
+assert_contains "$(jq -r .result <<<"$out")" "branch must look like" "other prefixes refused"
 # Review merges nothing, even when main is ahead.
 new_case review
 seed_commit claude/issue-1 app.txt 'colour = green'

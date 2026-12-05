@@ -73,13 +73,15 @@ runuser --user "$runner_user" -- bash -euo pipefail -c '
   podman build --file Containerfile.claude-headless --tag localhost/claude-headless:latest .
   podman build --file Containerfile.claude-egress-proxy --tag localhost/claude-egress-proxy:latest .
   systemctl --user daemon-reload
-  systemctl --user start claude-egress-proxy.service
+  systemctl --user restart claude-egress-proxy.service
 '
 
 cat <<NEXT_STEPS
 Provisioned $runner_user. Remaining manual steps:
   1. Store the subscription token as a Podman secret:
        sudo machinectl shell $runner_user@ /bin/bash -c 'read -rs token && printf %s "\$token" | podman secret create claude-code-oauth-token -'
+  1b. For qwen/ branches (local model), store llama-swap's LLAMA_SWAP_API_KEY the same way:
+       sudo machinectl shell $runner_user@ /bin/bash -c 'read -rs key && printf %s "\$key" | podman secret create llama-swap-api-key -'
   2. Give $runner_user a key for Forgejo: ssh-keygen -t ed25519 as $runner_user, add the public
      key to its Forgejo account, and add a "Host kennl" block to $runner_home/.ssh/config
      (HostName kennl.loft.hsimah.com, Port 2222, User git, IdentitiesOnly yes). The forced

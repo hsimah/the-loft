@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # SSH forced command for rodnik. Accepted requests:
-#   implement <owner/repository> <claude/branch> <base64-prompt> [<base>]   new branch from the base, commit, push
-#   rework    <owner/repository> <claude/branch> <base64-prompt> [<base>]   existing branch, merge the base in, commit, push
-#   review    <owner/repository> <claude/branch> <base64-prompt> [<base>]   existing branch, read-only, nothing pushed
+#   implement <owner/repository> <agent-branch> <base64-prompt> [<base>]   new branch from the base, commit, push
+#   rework    <owner/repository> <agent-branch> <base64-prompt> [<base>]   existing branch, merge the base in, commit, push
+#   review    <owner/repository> <agent-branch> <base64-prompt> [<base>]   existing branch, read-only, nothing pushed
 #
+# <agent-branch> is claude/<name> (Claude) or qwen/<name> (the local model for
+# implement and rework; review is always Claude).
 # <base> is the PR's base: the default branch (also when omitted) or another
 # agent branch, such as an epic's claude/epic-<n>.
 #
@@ -23,15 +25,23 @@ readonly locks_root="$HOME/locks"
 readonly claude_state_directory="$HOME/claude-state"
 readonly claude_container_image="localhost/claude-headless:latest"
 readonly maximum_run_seconds=1800
+# A local model on helarctos is several times slower than the API.
+readonly maximum_local_run_seconds=10800
 readonly forgejo_ssh_host_alias="kennl"
 readonly commit_author_name="rodnik"
 readonly commit_author_email="rodnik@noreply.kennl.loft.hsimah.com"
 readonly implementation_model="sonnet"
 readonly review_model="opus"
+# qwen/ branches implement and rework with a local model: the same Claude Code
+# sandbox, pointed at llama-swap's Anthropic Messages API on helarctos. Every
+# Claude Code model slot names it, so no request asks llama-swap for another
+# model (which would swap it out). Review is always Claude's.
+readonly local_model="qwen3.5-122b"
+readonly local_model_base_url="http://helarctos:8080"
 
 readonly n8n_working_directory_prefix_pattern='^cd [^;]* ; (.*)$'
 readonly repository_pattern='^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$'
-readonly agent_branch_pattern='^claude/[A-Za-z0-9][A-Za-z0-9._-]*$'
+readonly agent_branch_pattern='^(claude|qwen)/[A-Za-z0-9][A-Za-z0-9._-]*$'
 readonly base64_pattern='^[A-Za-z0-9+/]+={0,2}$'
 
 workspace_directory=""
@@ -117,6 +127,22 @@ files_with_conflict_markers() {
 
 run_claude_in_sandbox() {
   local workspace_mount_mode="$1" encoded_prompt="$2"
+  local run_seconds="$maximum_run_seconds" model_arguments=(--env ANTHROPIC_MODEL="$claude_model")
+  if [[ "$claude_model" == "$local_model" ]]; then
+    run_seconds="$maximum_local_run_seconds"
+    model_arguments+=(
+      --env ANTHROPIC_BASE_URL="$local_model_base_url"
+      --env ANTHROPIC_DEFAULT_OPUS_MODEL="$local_model"
+      --env ANTHROPIC_DEFAULT_SONNET_MODEL="$local_model"
+      --env ANTHROPIC_DEFAULT_HAIKU_MODEL="$local_model"
+      --env ANTHROPIC_SMALL_FAST_MODEL="$local_model"
+      --env CLAUDE_CODE_SUBAGENT_MODEL="$local_model"
+      --env API_TIMEOUT_MS=1800000
+      --secret=llama-swap-api-key,type=env,target=ANTHROPIC_AUTH_TOKEN
+    )
+  else
+    model_arguments+=(--secret=claude-code-oauth-token,type=env,target=CLAUDE_CODE_OAUTH_TOKEN)
+  fi
   { printf '%s' "$sandbox_prompt_preamble"; base64 --decode <<<"$encoded_prompt"; } \
     | podman run --rm --interactive \
         --userns=keep-id \
@@ -125,12 +151,11 @@ run_claude_in_sandbox() {
         --security-opt=no-new-privileges \
         --pids-limit=512 \
         --memory=4g \
-        --timeout="$maximum_run_seconds" \
+        --timeout="$run_seconds" \
         --network=claude-internal \
         --env HTTPS_PROXY=http://claude-egress-proxy:8888 \
         --env HTTP_PROXY=http://claude-egress-proxy:8888 \
-        --env ANTHROPIC_MODEL="$claude_model" \
-        --secret=claude-code-oauth-token,type=env,target=CLAUDE_CODE_OAUTH_TOKEN \
+        "${model_arguments[@]}" \
         --volume "$claude_state_directory:/claude-home" \
         --volume "$workspace_directory:/workspace:$workspace_mount_mode" \
         --volume "$workspace_directory/.git:/workspace/.git:ro" \
@@ -224,6 +249,8 @@ readonly requested_base_branch="${requested_arguments[4]:-}"
   || fail_with_json_error "unknown mode '$requested_mode'"
 if [[ "$requested_mode" == review ]]; then
   readonly claude_model="$review_model"
+elif [[ "$branch_name" == qwen/* ]]; then
+  readonly claude_model="$local_model"
 else
   readonly claude_model="$implementation_model"
 fi
@@ -231,7 +258,7 @@ fi
   || fail_with_json_error "invalid repository name"
 [[ "$branch_name" =~ $agent_branch_pattern && "$branch_name" != *..* ]] \
   && git check-ref-format --branch "$branch_name" >/dev/null 2>&1 \
-  || fail_with_json_error "branch must look like claude/<name>"
+  || fail_with_json_error "branch must look like claude/<name> or qwen/<name>"
 [[ "$base64_encoded_prompt" =~ $base64_pattern ]] \
   || fail_with_json_error "prompt must be base64-encoded"
 mkdir -p "$mirrors_root" "$workspaces_root" "$locks_root"

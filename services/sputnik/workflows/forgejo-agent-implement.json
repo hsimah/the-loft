@@ -1,0 +1,546 @@
+{
+  "name": "Forgejo agent: Implement",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "91e9d6f8-49eb-473e-9b99-51d2cd96e5e2",
+      "name": "Implement request",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        1072,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const gatePassed = $('Implement request').first().json;\n\nconst epicContext = gatePassed.epicNumber\n  ? `\nThis issue is one part of epic #${gatePassed.epicNumber}. You start from its branch, origin/${gatePassed.baseBranchName}, which\nholds the parts already done; other parts land there separately. Do only this issue's part. The epic, for context:\n<epic>\n${gatePassed.epicText}\n</epic>\n`\n  : '';\n\nconst implementPrompt = `Implement issue #${gatePassed.issueNumber} in ${gatePassed.repositoryFullName}.\nFollow CLAUDE.md if the repository has one. The issue and its comments below are the whole task.\n\n<issue>\nTitle: ${gatePassed.issueTitle}\n\n${gatePassed.issueBody}\n</issue>\n\n${epicContext}\nComments on the issue, oldest first, from ${gatePassed.ownerLogin} (the repository owner) and\n${gatePassed.runnerLogin} (earlier agent runs) (empty if none). Where ${gatePassed.ownerLogin}'s comments\nconflict with the issue or an earlier comment, the latest from ${gatePassed.ownerLogin} wins:\n<issue-comments>\n${gatePassed.issueComments}\n</issue-comments>\n\nMake the smallest change that satisfies the issue. Only edit files: the repository's .git is read-only,\nand the host commits and pushes your changes when you finish.\n\nYou cannot install dependencies or reach the network, so you cannot run the test suite here.\nCI runs after the host pushes your change: read the workflows in .forgejo/workflows (or\n.github/workflows if there is none) and make sure your change would pass them.\n\nWhen you are finished, reply with ONLY one JSON object and nothing else:\n{\"status\": \"done\", \"commit_message\": \"<type>: <summary>\\\\n\\\\n<what changed and how you checked it>\"}\n\nIf the issue is ambiguous, or too large for one small change, change nothing and reply with ONLY:\n{\"status\": \"needs-human\", \"reason\": \"<what is missing or unclear>\"}`;\n\nconst encodedPrompt = Buffer.from(implementPrompt, 'utf8').toString('base64');\nconst maximumEncodedPromptLength = 100000;\nif (encodedPrompt.length > maximumEncodedPromptLength) {\n  throw new Error(`Issue #${gatePassed.issueNumber} is too long to send (${encodedPrompt.length} base64 characters).`);\n}\n\nreturn [\n  {\n    json: {\n      ...gatePassed,\n      sshCommand: `implement ${gatePassed.repositoryFullName} ${gatePassed.branchName} ${encodedPrompt}${gatePassed.baseBranchName ? ` ${gatePassed.baseBranchName}` : ''}`,\n    },\n  },\n];\n\n\n\n\n"
+      },
+      "id": "547ad70c-bf14-4267-8dc6-e4a87cb3de4c",
+      "name": "Build implement request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1312,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "privateKey",
+        "command": "={{ $json.sshCommand }}"
+      },
+      "id": "2e085a82-8e4e-4aed-ace9-f9d44d73345d",
+      "name": "Run Claude: implement",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        1552,
+        64
+      ],
+      "credentials": {
+        "sshPrivateKey": {
+          "id": "w2wSGI0SEDlidCS8",
+          "name": "SSH Private Key account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const implementRequest = $('Build implement request').first().json;\nconst sshOutput = $input.first().json;\n\nlet runResult;\ntry {\n  runResult = JSON.parse(sshOutput.stdout);\n} catch {\n  const sshFailureDetail = sshOutput.stderr || sshOutput.error?.message || sshOutput.message || 'no output from rodnik';\n  runResult = { is_error: true, outcome: 'ssh-error', reason: String(sshFailureDetail).slice(0, 2000) };\n}\n\nlet commitMessage = '';\ntry {\n  const resultWithoutFences = String(runResult.result ?? '').replace(/^\\s*```.*$/gm, '');\n  commitMessage = JSON.parse(resultWithoutFences).commit_message ?? '';\n} catch {\n  commitMessage = '';\n}\n\nconst [commitSubject = '', ...commitBodyLines] = commitMessage.split('\\n');\nconst commitBodyWithoutClosingLines = commitBodyLines\n  .filter((line) => !/^\\s*(closes|fixes|resolves)\\s+#\\d+\\s*$/i.test(line))\n  .join('\\n')\n  .trim();\nconst shortPushedCommit = (runResult.pushed_commit ?? '').slice(0, 7);\n\nconst modelNames = { claude: 'Claude', qwen: 'Qwen3.5-122B' };\nconst modelName = modelNames[implementRequest.model] ?? implementRequest.model;\nconst isComparison = implementRequest.requestedModels.length > 1;\nconst plainTitle = commitSubject.trim() || `Implement #${implementRequest.issueNumber}: ${implementRequest.issueTitle}`;\nconst pullRequestTitle = isComparison ? `[${implementRequest.model}] ${plainTitle}` : plainTitle;\n// Each run marks the issue when it ends; the last one to finish clears agent:working.\nconst doneMarker = `<!-- agent:implement-done ${implementRequest.model} -->`;\nconst pullRequestBody = [\n  `Closes #${implementRequest.issueNumber}`,\n  implementRequest.epicNumber ? `Part of epic #${implementRequest.epicNumber}; merges into \\`${implementRequest.baseBranchName}\\`.` : '',\n  commitBodyWithoutClosingLines,\n  `---\\nImplemented by ${modelName} on rodnik (\\`${shortPushedCommit}\\`).`,\n]\n  .filter(Boolean)\n  .join('\\n\\n');\n\nconst wasRejectedBeforeClaudeRan = runResult.outcome === 'rejected';\nconst failureReason = runResult.reason ?? (wasRejectedBeforeClaudeRan ? runResult.result : '') ?? '';\nconst claudeOutputExcerpt =\n  !wasRejectedBeforeClaudeRan && runResult.outcome !== 'needs-human' && runResult.result\n    ? `<details><summary>Claude's final message</summary>\\n\\n\\`\\`\\`\\n${String(runResult.result).slice(0, 4000)}\\n\\`\\`\\`\\n</details>`\n    : '';\nconst failureComment = [\n  `Agent work (${modelName}) stopped: **${runResult.outcome ?? 'unknown'}**.`,\n  failureReason,\n  claudeOutputExcerpt,\n  'Update the issue or fix the setup, then add `agent:ready` again to retry.',\n]\n  .filter(Boolean)\n  .join('\\n\\n');\n\n// Two schedulers can label the same sub-issue at once; the second run finds the\n// branch locked by the first and must leave the issue to it.\nconst isDuplicateRun =\n  runResult.outcome === 'rejected' && /another run is already working/.test(String(runResult.result ?? ''));\n\nreturn [\n  {\n    json: {\n      ...implementRequest,\n      isDuplicateRun,\n      outcome: runResult.outcome ?? 'unknown',\n      wasPushed: runResult.outcome === 'pushed',\n      baseBranch: runResult.base_branch,\n      pullRequestTitle,\n      pullRequestBody,\n      failureComment,\n      doneMarker,\n    },\n  },\n];\n\n\n\n"
+      },
+      "id": "65294596-f07c-419d-8951-f5f7a66ac12f",
+      "name": "Read implement result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "ebc820c3-65fe-4f12-9b38-c6a3a96994ae",
+              "leftValue": "={{ $json.wasPushed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c924eb18-f640-4102-ada7-a9a2dabdc404",
+      "name": "Pushed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2152,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Implement request').first().json.forgejoApiBaseUrl }}/repos/{{ $('Implement request').first().json.repositoryFullName }}/pulls",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ head: $('Read implement result').first().json.branchName, base: $('Read implement result').first().json.baseBranch, title: $('Read implement result').first().json.pullRequestTitle, body: $('Read implement result').first().json.pullRequestBody }) }}",
+        "options": {}
+      },
+      "id": "6ad5e612-5e8c-4ef6-baf1-4128d038ee06",
+      "name": "Open pull request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2272,
+        -144
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Implement request').first().json.forgejoApiBaseUrl }}/repos/{{ $('Implement request').first().json.repositoryFullName }}/issues/{{ $json.number }}/labels",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: [\"agent:review\"] }) }}",
+        "options": {}
+      },
+      "id": "a0480cfe-35f4-4911-816c-265bb0599c2e",
+      "name": "Label PR agent:review",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2512,
+        -144
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Implement request').first().json.forgejoApiBaseUrl }}/repos/{{ $('Implement request').first().json.repositoryFullName }}/issues/{{ $('Implement request').first().json.issueNumber }}/comments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: 'Opened #' + $('Open pull request').first().json.number + '.\\n\\n' + $('Read implement result').first().json.doneMarker }) }}",
+        "options": {}
+      },
+      "id": "1e7b215f-a77d-4d81-9565-9209b238d2b1",
+      "name": "Comment PR link on issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2752,
+        -144
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Implement request').first().json.forgejoApiBaseUrl }}/repos/{{ $('Implement request').first().json.repositoryFullName }}/issues/{{ $('Implement request').first().json.issueNumber }}/comments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: $('Read implement result').first().json.failureComment + '\\n\\n' + $('Read implement result').first().json.doneMarker }) }}",
+        "options": {}
+      },
+      "id": "09513494-028e-442c-98cf-b833ca9e1e6b",
+      "name": "Comment failure on issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2272,
+        256
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Implement request').first().json.forgejoApiBaseUrl }}/repos/{{ $('Implement request').first().json.repositoryFullName }}/issues/{{ $('Implement request').first().json.issueNumber }}/labels",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: [\"agent:needs-human\"] }) }}",
+        "options": {}
+      },
+      "id": "32f50568-dffd-424c-8478-0feb72adbade",
+      "name": "Label issue agent:needs-human",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2512,
+        256
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "DELETE",
+        "url": "={{ $('Implement request').first().json.forgejoApiBaseUrl }}/repos/{{ $('Implement request').first().json.repositoryFullName }}/issues/{{ $('Implement request').first().json.issueNumber }}/labels/{{ $('Read implement result').first().json.workingLabelId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "85ce5aa3-8f7a-494e-9056-2acdc4f918e6",
+      "name": "Remove agent:working",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3712,
+        64
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "203a5ae8-d88d-48a4-ba84-476c1b294dce",
+              "leftValue": "={{ $json.isDuplicateRun }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c402794c-abce-4171-bcca-bb7b93aebcbb",
+      "name": "Duplicate run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1972,
+        264
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Implement request').first().json.forgejoApiBaseUrl }}/repos/{{ $('Implement request').first().json.repositoryFullName }}/issues/{{ $('Implement request').first().json.issueNumber }}/comments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "since",
+              "value": "={{ $('Implement request').first().json.claimedAt }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e6063a1f-f1f5-4e17-8257-62d333c1c083",
+      "name": "Get issue comments since claim",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      },
+      "position": [
+        3232,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Clear agent:working only once every requested model's run has posted its\n// end-of-run comment on the issue since the claim.\nconst implementRequest = $('Implement request').first().json;\nconst markersSinceClaim = $input\n  .all()\n  .map((item) => item.json)\n  .filter((comment) => comment.user?.login === implementRequest.runnerLogin)\n  .filter((comment) => Date.parse(comment.created_at ?? '') >= Date.parse(implementRequest.claimedAt))\n  .map((comment) => String(comment.body ?? ''));\n\nconst allFinished = implementRequest.requestedModels.every((model) =>\n  markersSinceClaim.some((body) => body.includes(`<!-- agent:implement-done ${model} -->`)),\n);\nreturn [{ json: { allFinished } }];\n"
+      },
+      "id": "7cb0d1e5-6cc4-4f3c-b089-75aa7a729607",
+      "name": "All models finished?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3472,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "82fc4376-84e5-44a4-be72-d2ffefaec5ec",
+              "leftValue": "={{ $json.allFinished }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2353e113-110f-4c96-b973-f8688a7cd12a",
+      "name": "Last run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3712,
+        64
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Build implement request": {
+      "main": [
+        [
+          {
+            "node": "Run Claude: implement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Claude: implement": {
+      "main": [
+        [
+          {
+            "node": "Read implement result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read implement result": {
+      "main": [
+        [
+          {
+            "node": "Duplicate run?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open pull request": {
+      "main": [
+        [
+          {
+            "node": "Label PR agent:review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Label PR agent:review": {
+      "main": [
+        [
+          {
+            "node": "Comment PR link on issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comment PR link on issue": {
+      "main": [
+        [
+          {
+            "node": "Get issue comments since claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comment failure on issue": {
+      "main": [
+        [
+          {
+            "node": "Label issue agent:needs-human",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Label issue agent:needs-human": {
+      "main": [
+        [
+          {
+            "node": "Get issue comments since claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pushed?": {
+      "main": [
+        [
+          {
+            "node": "Open pull request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Comment failure on issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicate run?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Pushed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Implement request": {
+      "main": [
+        [
+          {
+            "node": "Build implement request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get issue comments since claim": {
+      "main": [
+        [
+          {
+            "node": "All models finished?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "All models finished?": {
+      "main": [
+        [
+          {
+            "node": "Last run?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Last run?": {
+      "main": [
+        [
+          {
+            "node": "Remove agent:working",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {
+    "instanceId": "01bb4c68c6421a0ec676d1bbfa63e87d40f4f167550d0209d039755b4b415e67"
+  },
+  "nodeGroups": [],
+  "tags": []
+}

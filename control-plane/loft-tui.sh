@@ -45,7 +45,7 @@ show() {
 }
 
 llama_swap_panel() {
-  local a m st
+  local a m st rc
   while true; do
     a="$(gum choose "Status" "Unload a model" "Tail logs" "Back")" || return 0
     case "$a" in
@@ -59,7 +59,14 @@ llama_swap_panel() {
         fi
         show "${LS[@]}" unload "$m"
         ;;
-      "Tail logs") "${LS[@]}" logs || { echo "logs failed"; sleep 2; } ;;
+      "Tail logs")
+        # no-op INT handler: Ctrl-C stops the tail without exiting the TUI
+        trap : INT
+        rc=0
+        "${LS[@]}" logs || rc=$?
+        trap - INT
+        ((rc == 0 || rc == 130)) || { echo "logs failed (exit $rc)"; sleep 2; }
+        ;;
       *) return 0 ;;
     esac
   done

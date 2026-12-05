@@ -48,6 +48,11 @@ logs_menu() {
     return 0
   fi
   target="$(gum choose "${targets[@]}")" || return 0
+  if [[ "$target" == *"(no container)" ]]; then
+    gum style "${svc}: no container created yet, so no logs. Start it first."
+    sleep 2
+    return 0
+  fi
   target="${target%% *}"
   mode="$(gum choose Follow Snapshot)" || return 0
   args="$(compose_args_for "$svc")" || { sleep 2; return 0; }
@@ -57,7 +62,7 @@ logs_menu() {
     Follow)
       if [[ -n "${TMUX:-}" ]]; then
         # The pane closes when the command exits (Ctrl-C in the pane).
-        tmux split-window -h -d "$(printf '%q ' "${cmd[@]}" -f "$target")"
+        tmux split-window -h -d "bash -c $(printf '%q' "$(printf '%q ' "${cmd[@]}" -f "$target")")"
       else
         (trap ':' INT; "${cmd[@]}" -f "$target")
       fi ;;

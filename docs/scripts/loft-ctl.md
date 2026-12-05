@@ -43,4 +43,4 @@ Bare `loft-ctl` on a TTY runs [loft-tui.sh](../../control-plane/loft-tui.sh), a 
 
 ### Logs
 
-**Logs** picks a service from the host's `SERVICES`, then a Compose service from `status --json` (stopped and missing ones included), then a mode. Commands use `compose_args_for`, so overrides apply. **Follow** runs `docker compose logs -f --tail 200`: inside tmux in a side pane that closes when the follow stops (the menu stays usable), otherwise in the foreground, where Ctrl-C returns to the menu. **Snapshot** shows the last 200 lines in `gum pager`.
+**Logs** picks a service from the host's `SERVICES`, then a Compose service from `status --json` (stopped ones included; a service with no container yet shows a hint instead), then a mode. Commands use `compose_args_for`, so overrides apply. **Follow** runs `docker compose logs -f --tail 200`: inside tmux in a side pane that closes when the follow stops (the menu stays usable), otherwise in the foreground, where Ctrl-C returns to the menu. **Snapshot** shows the last 200 lines in `gum pager`.

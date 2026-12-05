@@ -27,6 +27,82 @@ header() {
   gum style --bold --border rounded --padding "0 2" "loft-ctl" "$line"
 }
 
+# ─── Scripts panel ────────────────────────────────────────────────────────────
+# Scheduled = a systemd service or /etc/cron.d/loft-* entry running
+# `loft-ctl -s <name>`. Last run: timer trigger time (a service without a timer
+# shows its state), else the cron log redirect, else the CRON journal/syslog.
+script_schedule() {
+  local name="$1" f unit log last
+  f="$(grep -lsE "loft-ctl -s ${name}( |\$)" /etc/systemd/system/*.service 2>/dev/null | head -n1)"
+  if [[ -n "$f" ]]; then
+    unit="$(basename "$f" .service)"
+    if [[ -f "/etc/systemd/system/${unit}.timer" ]]; then
+      last="$(systemctl show "${unit}.timer" -p LastTriggerUSec --value 2>/dev/null)"
+      echo "scheduled (systemd ${unit}.timer); last run: ${last:-unknown}"
+    else
+      last="$(systemctl show "${unit}.service" -p ActiveState --value 2>/dev/null)"
+      echo "systemd service ${unit}: ${last:-unknown}"
+    fi
+    return
+  fi
+  f="$(grep -lsE "loft-ctl -s ${name}( |\$)" /etc/cron.d/loft-* 2>/dev/null | head -n1)"
+  if [[ -n "$f" ]]; then
+    log="$(grep -oE ">> *[^ ]+" "$f" | head -n1 | sed 's/^>> *//')"
+    if [[ -n "$log" && -r "$log" ]]; then
+      echo "scheduled (cron); last log: $(tail -n1 "$log")"
+      return
+    fi
+    last="$(journalctl -t CRON --no-pager 2>/dev/null | grep -E "loft-ctl -s ${name}( |\)|\$)" | tail -n1)"
+    if [[ -z "$last" ]]; then
+      last="$(grep -E "loft-ctl -s ${name}( |\)|\$)" /var/log/syslog 2>/dev/null | tail -n1)"
+    fi
+    echo "scheduled (cron); last run: ${last:-not readable}"
+    return
+  fi
+  echo "not scheduled"
+}
+
+scripts_panel() {
+  local s desc rows choice name args rc listing
+  listing="$("${REPO_DIR}/loft-ctl" -s 2>/dev/null)"
+  while true; do
+    clear
+    rows=()
+    for s in "${SCRIPTS[@]}"; do
+      desc="$(awk -v n="$s" '$1 == n { $1 = ""; sub(/^ +/, ""); print }' <<<"$listing")"
+      rows+=("${s} — ${desc} [$(script_schedule "$s")]")
+    done
+    choice="$(gum choose "${rows[@]}" "Back")" || return 0
+    [[ "$choice" == Back || -z "$choice" ]] && return 0
+    name="${choice%% — *}"
+    while true; do
+      clear
+      echo "$choice"
+      case "$(gum choose "Run" "Show --help" "Back")" in
+        "Show --help")
+          "${REPO_DIR}/loft-ctl" -s "$name" --help 2>&1 | gum pager || true
+          ;;
+        Run)
+          args="$(gum input --placeholder "arguments (optional)")" || break
+          # Word-split on purpose: the operator types a plain argument list.
+          # Scripts needing root get sudo's prompt from loft-ctl on this TTY.
+          # shellcheck disable=SC2086
+          "${REPO_DIR}/loft-ctl" -s "$name" $args
+          rc=$?
+          if (( rc == 0 )); then
+            echo "[exit 0]"
+          else
+            echo "[FAILED: exit ${rc}]"
+          fi
+          gum input --placeholder "Enter to return" >/dev/null || true
+          break
+          ;;
+        *) break ;;
+      esac
+    done
+  done
+}
+
 # Same condition `loft-ctl deploy` accepts: Viking with the app in SERVICES.
 can_deploy() {
   [[ "$HOST_NAME" == viking && " ${SERVICES[*]} " == *" $1 "* ]]
@@ -98,13 +174,14 @@ health_view() {
   done
 }
 
-# Entries applicable to this host; later tasks append here.
+# Entries applicable to this host.
 menu_entries() {
   if can_deploy clog || can_deploy pawst; then
     echo "Deploy"
   fi
   echo "Health"
   [[ " ${SCRIPTS[*]:-} " == *" llama-swap "* ]] && echo "llama-swap"
+  (( ${#SCRIPTS[@]} > 0 )) && echo "Scripts"
   :
 }
 
@@ -215,6 +292,7 @@ while true; do
     Deploy) deploy_menu ;;
     Health) health_view ;;
     Quit|"") exit 0 ;;
+    Scripts) scripts_panel ;;
     llama-swap) llama_swap_panel ;;
   esac
 done

@@ -40,3 +40,7 @@ Cron entries, systemd units and the kiosk i3 config run `/srv/the-loft/loft-ctl 
 ## TUI
 
 Bare `loft-ctl` on a TTY runs [loft-tui.sh](../../control-plane/loft-tui.sh), a [gum](https://github.com/charmbracelet/gum) menu that loops until Quit (exit 0). The header shows host, branch, short SHA and, on the production role, dmz-ready state. Entries appear only when they apply to the host. Without a TTY, bare `loft-ctl` prints usage; `-h` always does. Without gum the TUI exits 1 and points to `loft-ctl setup`.
+
+The header also shows `DIRTY` for uncommitted changes and ahead/behind against the branch's configured upstream (`@{upstream}`, no hardcoded remote), as of the last fetch. **Fetch** runs `git fetch --all --prune` only on request; a failure is shown and the menu continues.
+
+**Update** asks in turn: confirmation if the tree is dirty, `--no-pull`, a remote-branch picker (skipped with `--no-pull`; confirms that scheduled `-s` jobs follow the checkout when the branch differs from the current one) and services. It then shows and runs the equivalent CLI command: `loft-ctl update [--branch <b>|--no-pull] <services>`. `main` is the CLI default, so `--branch` is omitted for it.

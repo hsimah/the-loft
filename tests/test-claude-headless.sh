@@ -2,7 +2,8 @@
 # test-claude-headless.sh — run rodnik's forced command against a local bare
 # repository standing in for Forgejo, with podman stubbed by a fake Claude:
 # rework merges the default branch in (up to date, clean, conflicted), refuses
-# to commit leftover conflict markers, and review merges nothing.
+# to commit leftover conflict markers, treats "nothing to change" as success,
+# finds the JSON after prose, and review merges nothing.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -115,6 +116,42 @@ run_command rework
 assert_eq "$(jq -r .outcome <<<"$out")" unresolved-conflicts "unresolved: refused"
 assert_contains "$(jq -r .reason <<<"$out")" "app.txt" "unresolved: names the file"
 assert_eq "$(remote rev-parse claude/issue-1)" "$before" "unresolved: branch unchanged"
+
+# Prose before the JSON object still counts.
+new_case prose
+seed_commit claude/issue-1 notes.txt 'branch notes'
+fake_claude "printf 'fixed\n' > \"\$1/notes.txt\"; printf 'All done.\n\n%s\n' '$done_json'"
+run_command rework
+assert_eq "$(jq -r .outcome <<<"$out")" pushed "prose first: pushed"
+assert_eq "$(remote log -1 --format=%s claude/issue-1)" "fix: review" "prose first: commit message kept"
+
+# Nothing to change, branch up to date: nothing pushed, not an error.
+new_case nothing
+seed_commit claude/issue-1 notes.txt 'branch notes'
+before="$(remote rev-parse claude/issue-1)"
+fake_claude "echo '$done_json'"
+run_command rework
+assert_eq "$(jq -r .outcome <<<"$out")" nothing-to-change "nothing: reported"
+assert_eq "$(jq -r .is_error <<<"$out")" false "nothing: not an error"
+assert_eq "$(jq -r .pushed_commit <<<"$out")" null "nothing: no commit"
+assert_eq "$(remote rev-parse claude/issue-1)" "$before" "nothing: branch unchanged"
+
+# Nothing to change, main ahead: the clean merge is still pushed.
+new_case nothing-merged
+seed_commit claude/issue-1 notes.txt 'branch notes'
+seed_commit main app.txt 'colour = blue'
+fake_claude "echo '$done_json'"
+run_command rework
+assert_eq "$(jq -r .outcome <<<"$out")" nothing-to-change "nothing, main ahead: reported"
+assert_eq "$(jq -r .pushed_commit <<<"$out")" "$(remote rev-parse claude/issue-1)" "nothing, main ahead: merge pushed"
+assert_eq "$(remote rev-list --count claude/issue-1..main)" 0 "nothing, main ahead: branch contains main"
+
+# implement with no edits is still an error.
+new_case implement-empty
+fake_claude "echo '$done_json'"
+run_command implement
+assert_eq "$(jq -r .outcome <<<"$out")" no-changes "implement, no edits: no-changes"
+assert_missing "$CASE/forgejo/hsimah/demo.git/refs/heads/claude/issue-1" "implement, no edits: no branch"
 
 # Review merges nothing, even when main is ahead.
 new_case review

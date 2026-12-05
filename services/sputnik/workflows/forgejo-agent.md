@@ -6,7 +6,7 @@ n8n workflows that run Claude Code on Forgejo issues and pull requests, driven b
 |---|---|---|---|---|
 | [coding](forgejo-agent-coding.json) | `forgejo-issue-label` | `agent:ready` on an open issue | `implement` on `claude/issue-<n>` | Opens a PR labelled `agent:review` and links it on the issue; on failure, comments and labels the issue `agent:needs-human` |
 | [review](forgejo-agent-review.json) | `forgejo-pull-request-label` | `agent:review` on an open PR from a `claude/` branch in the same repository | [CI gate](#ci-gate), then `review` (read-only) | Posts the review; `agent:human` and a review request to you on approve, `agent:changes` on changes, `agent:needs-human` on a bad verdict or after 3 rounds |
-| [rework](forgejo-agent-rework.json) | `forgejo-pull-request-rework` | `agent:changes` on an open PR from a `claude/` branch in the same repository, with a `rodnik` review (Claude or CI) or your comments to act on | `rework` on the PR's branch, after merging the default branch in ([conflicts](#conflicts)) | Comments the pushed commit and relabels `agent:review`; otherwise `agent:needs-human` |
+| [rework](forgejo-agent-rework.json) | `forgejo-pull-request-rework` | `agent:changes` on an open PR from a `claude/` branch in the same repository, with a `rodnik` review (Claude or CI) or your comments to act on | `rework` on the PR's branch, after merging the default branch in ([conflicts](#conflicts)) | Comments the pushed commit and relabels `agent:review`; also `agent:review` when Claude finds nothing to change (a clean merge is still pushed); otherwise `agent:needs-human` |
 | [ci](forgejo-agent-ci.json) | `forgejo-action-run` | A finished Actions run on the head commit of a PR at `agent:ci` | nothing | Relabels `agent:review` once a status failed or none is pending |
 
 `agent:working` (issue and rework) and `agent:reviewing` (review) mark a run in progress, and a second event while one is on is ignored. `agent:ci` marks a PR waiting for CI.
@@ -21,6 +21,8 @@ Claude cannot run tests in its sandbox; the repository's Forgejo Actions do. Bef
 - **Passed:** reviews, with the passed checks in the prompt.
 
 A PR stays at `agent:ci` while the runner is down or a job never finishes. Remove `agent:ci` and add `agent:review` to retry.
+
+A flaky failure goes to rework like any other. Re-run CI; once it passes, rework finds nothing to change and returns the PR to review.
 
 ## Conflicts
 

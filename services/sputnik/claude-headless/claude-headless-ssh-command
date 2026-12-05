@@ -138,13 +138,30 @@ claude_run_succeeded() {
   jq -e '.is_error == false' >/dev/null 2>&1 <<<"$1"
 }
 
+# The whole reply as JSON, else the last line that is a JSON object, so prose
+# before the object does not lose it.
 extract_claude_outcome_object() {
-  local claude_json_output="$1"
-  jq -r '.result // ""' <<<"$claude_json_output" 2>/dev/null \
-    | sed -e '/^[[:space:]]*```/d' \
-    | jq -c 'select(type == "object")' 2>/dev/null \
-    | tail -n 1 \
-    || true
+  local claude_json_output="$1" claude_result_text result_line parsed_object last_object=""
+  claude_result_text="$(jq -r '.result // ""' <<<"$claude_json_output" 2>/dev/null | sed -e '/^[[:space:]]*```/d' || true)"
+  parsed_object="$(jq -c 'select(type == "object")' 2>/dev/null <<<"$claude_result_text" | tail -n 1 || true)"
+  if [[ -n "$parsed_object" ]]; then
+    printf '%s\n' "$parsed_object"
+    return 0
+  fi
+  while IFS= read -r result_line; do
+    [[ "$result_line" =~ ^[[:space:]]*\{ ]] || continue
+    parsed_object="$(jq -c 'select(type == "object")' 2>/dev/null <<<"$result_line" || true)"
+    [[ -n "$parsed_object" ]] && last_object="$parsed_object"
+  done <<<"$claude_result_text"
+  printf '%s\n' "$last_object"
+}
+
+push_workspace_head() { # outcome-on-success claude-json-output [reason]
+  if host_git -C "$workspace_directory" push --quiet origin "HEAD:refs/heads/$branch_name" 2>/dev/null; then
+    emit_result "$1" "$(host_git -C "$workspace_directory" rev-parse HEAD)" "${3:-}" "$2"
+  else
+    emit_result "push-failed" "" "git push to $branch_name was rejected" "$2"
+  fi
 }
 
 emit_result() {
@@ -282,7 +299,13 @@ case "$claude_status" in
         "Conflict markers remain after merging origin/$default_branch_name: ${unresolved_conflict_files//$'\n'/, }" \
         "$claude_json_output"
     elif [[ -z "$(host_git -C "$workspace_directory" status --porcelain)" ]]; then
-      emit_result "no-changes" "" "Claude reported done but changed no files" "$claude_json_output"
+      if [[ "$requested_mode" == implement ]]; then
+        emit_result "no-changes" "" "Claude reported done but changed no files" "$claude_json_output"
+      elif [[ "$(host_git -C "$workspace_directory" rev-parse HEAD)" != "$(host_git -C "$workspace_directory" rev-parse "origin/$branch_name")" ]]; then
+        push_workspace_head "nothing-to-change" "$claude_json_output" "Claude found nothing to change; pushed the merge of origin/$default_branch_name"
+      else
+        emit_result "nothing-to-change" "" "Claude found nothing to change" "$claude_json_output"
+      fi
     elif [[ -z "${commit_message//[[:space:]]/}" ]]; then
       emit_result "unparseable-result" "" "Claude reported done without a commit_message" "$claude_json_output"
     else
@@ -291,11 +314,7 @@ case "$claude_status" in
       fi
       host_git -C "$workspace_directory" add --all
       host_git_as_runner -C "$workspace_directory" commit --quiet --file=- <<<"$commit_message"
-      if host_git -C "$workspace_directory" push --quiet origin "HEAD:refs/heads/$branch_name" 2>/dev/null; then
-        emit_result "pushed" "$(host_git -C "$workspace_directory" rev-parse HEAD)" "" "$claude_json_output"
-      else
-        emit_result "push-failed" "" "git push to $branch_name was rejected" "$claude_json_output"
-      fi
+      push_workspace_head "pushed" "$claude_json_output"
     fi
     ;;
   *)

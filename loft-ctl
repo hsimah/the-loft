@@ -43,7 +43,8 @@ usage() {
   echo "  stop    <service ...| --all>   Stop containers"
   echo "  restart <service ...| --all>   Stop, then start containers"
   echo "  rebuild <service ...| --all>   Full rebuild (pull + build, then down + up, fresh mounts)"
-  echo "  health  [service ...]          Run health checks (defaults to --all)"
+  echo "  health  [--json] [service ...] Run health checks (defaults to --all)"
+  echo "  status  [--json] [service ...] Container snapshot, no waiting (defaults to --all)"
   echo "  update  <service ...| --all>   Pull config, rebuild, health check"
   echo "  setup                          Provision this host (elevates with sudo)"
   echo "  deploy  clog [--plan] [version] Deploy Clog's latest (or given) release on Viking"
@@ -52,6 +53,7 @@ usage() {
   echo ""
   echo "Options:"
   echo "  --all                          Target all services on this host"
+  echo "  --json                         JSON on stdout (status, health)"
   echo "  --branch <name>               Checkout a specific branch (update only)"
   echo "  --no-pull                      Skip git pull (update only)"
   echo "  -h, --help                     Show this help"
@@ -145,6 +147,7 @@ shift
 TARGETS=()
 BRANCH=""
 NO_PULL=false
+JSON=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -158,6 +161,9 @@ while [[ $# -gt 0 ]]; do
       fi
       BRANCH="$2"
       shift
+      ;;
+    --json)
+      JSON=true
       ;;
     --no-pull)
       NO_PULL=true
@@ -176,9 +182,14 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
+if $JSON && [[ "$COMMAND" != health && "$COMMAND" != status ]]; then
+  error "--json applies only to status and health"
+  exit 1
+fi
+
 # ─── Validate targets ────────────────────────────────────────────────────────
-# health defaults to all services
-if [[ "$COMMAND" == "health" && ${#TARGETS[@]} -eq 0 ]]; then
+# health and status default to all services
+if [[ ( "$COMMAND" == "health" || "$COMMAND" == "status" ) && ${#TARGETS[@]} -eq 0 ]]; then
   TARGETS=("${SERVICES[@]}")
 fi
 
@@ -309,7 +320,45 @@ case "$COMMAND" in
     done
 
     ;;
+  status)
+    # One snapshot, no waiting; exit 1 only if a service's compose files are missing.
+    docs=()
+    for svc in "${TARGETS[@]}"; do
+      if ! args=$(compose_args_for "$svc"); then
+        overall=$((overall + 1))
+        docs+=("$(jq -nc --arg s "$svc" '{service: $s, ok: false, error: "no compose file", containers: [], missing: []}')")
+        continue
+      fi
+      docs+=("$(containers_json "$args" 0 | jq -c --arg s "$svc" '{service: $s} + .' || true)")
+    done
+    if $JSON; then
+      printf '%s\n' "${docs[@]}" | jq -s --arg host "$HOST_NAME" '{host: $host, services: .}'
+    else
+      printf '%s\n' "${docs[@]}" | jq -r '
+        "\(.service)" + (if .error then "  \(.error)" else "" end),
+        (.containers[] | "  \(.name)  \(.state)  \(.health // "-")"),
+        (.missing[] | "  \(.)  MISSING")'
+    fi
+    (( overall == 0 )) || exit 1
+    exit 0
+    ;;
   health)
+    if $JSON; then
+      # Same checks and exit code as text mode; JSON only on stdout.
+      docs=()
+      for svc in "${TARGETS[@]}"; do
+        if ! args=$(compose_args_for "$svc" 2>/dev/null); then
+          overall=$((overall + 1))
+          docs+=("$(jq -nc --arg s "$svc" '{service: $s, ok: false, error: "no compose file", containers: [], endpoints: []}')")
+          continue
+        fi
+        docs+=("$(service_health_json "$svc" "$args" || true)")
+        jq -e '.ok' <<< "${docs[-1]}" > /dev/null || overall=$((overall + 1))
+      done
+      printf '%s\n' "${docs[@]}" | jq -s --arg host "$HOST_NAME" '{host: $host, ok: all(.[]; .ok), services: .}'
+      (( overall == 0 )) || exit 1
+      exit 0
+    fi
     info "Running health checks: ${TARGETS[*]}"
     echo ""
     for svc in "${TARGETS[@]}"; do

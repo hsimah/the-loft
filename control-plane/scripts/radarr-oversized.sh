@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# radarr-oversized.sh — find Radarr movie files over OVERSIZE_GB and, with
-# --apply, delete each file and its Transmission torrent (with local data), so
-# the movie can be grabbed again at a smaller quality. The movie record stays
+# radarr-oversized.sh — delete Radarr movies over 20 GB and their torrents
+# Finds Radarr movie files over OVERSIZE_GB and, with --apply, deletes each
+# file and its Transmission torrent (with local data), so the movie can be
+# grabbed again at a smaller quality. The movie record stays
 # in Radarr; nothing is searched. Without --apply it only prints the plan.
 #
-#   control-plane/radarr-oversized.sh [--apply] [--limit N]
+#   loft-ctl -s radarr-oversized [--apply] [--limit N]
 #
 # The torrent removed is the one holding a file of the movie file's exact size:
 # among the grabs in Radarr's history, else any radarr torrent. Other grabs in

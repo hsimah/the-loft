@@ -5,7 +5,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SCRIPT="${ROOT}/control-plane/media-hardlink.sh"
+SCRIPT="${ROOT}/control-plane/scripts/media-hardlink.sh"
 source "${ROOT}/tests/lib/assert.sh"
 require find cmp head
 

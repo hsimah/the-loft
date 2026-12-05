@@ -1,11 +1,11 @@
 # radarr-oversized.sh
 
-[radarr-oversized.sh](../../control-plane/radarr-oversized.sh) frees movies over 20 GB so Radarr can grab them again at a profile's smaller quality. For each one it removes the Transmission torrent with its data, then deletes the library file through Radarr. The movie record stays and nothing is searched. Run it on space-needle as `adminhabl` from `/srv/the-loft`.
+[radarr-oversized.sh](../../control-plane/scripts/radarr-oversized.sh) frees movies over 20 GB so Radarr can grab them again at a profile's smaller quality. For each one it removes the Transmission torrent with its data, then deletes the library file through Radarr. The movie record stays and nothing is searched. Run it on space-needle as `adminhabl` through `loft-ctl -s`.
 
 ```bash
-control-plane/radarr-oversized.sh                     # plan only
-control-plane/radarr-oversized.sh --apply --limit 1   # trial on the largest
-control-plane/radarr-oversized.sh --apply
+loft-ctl -s radarr-oversized                       # plan only
+loft-ctl -s radarr-oversized --apply --limit 1     # trial on the largest
+loft-ctl -s radarr-oversized --apply
 ```
 
 - Only the torrent holding the movie file (same size) is removed: found among the grabs in Radarr history, else among `radarr` torrents. Other grabs of the movie, usually a smaller release Radarr upgraded from, are kept and listed; import them manually in Radarr instead of grabbing again. Packs (more than one file over 1 GiB) are left alone and reported.

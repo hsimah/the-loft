@@ -1,11 +1,11 @@
 # media-hardlink.sh
 
-[media-hardlink.sh](../../control-plane/media-hardlink.sh) replaces library copies of downloaded video and audiobooks with hardlinks to the download, so a seeding torrent and its library file use the space once. It pairs files by size, per app: `complete/radarr` with `library/movies`, `complete/sonarr` with `library/tv`, `complete/audiobooks` with `library/audiobooks`. Music isn't linked: music downloads are deleted after import. Run it on space-needle from `/srv/the-loft`, in tmux.
+[media-hardlink.sh](../../control-plane/scripts/media-hardlink.sh) replaces library copies of downloaded video and audiobooks with hardlinks to the download, so a seeding torrent and its library file use the space once. It pairs files by size, per app: `complete/radarr` with `library/movies`, `complete/sonarr` with `library/tv`, `complete/audiobooks` with `library/audiobooks`. Music isn't linked: music downloads are deleted after import. Run it on space-needle through `loft-ctl -s`, which elevates with sudo, in tmux.
 
 ```bash
-sudo control-plane/media-hardlink.sh                       # plan only
-sudo control-plane/media-hardlink.sh --apply --limit 1     # trial on the largest pair
-sudo ionice -c2 -n7 nice control-plane/media-hardlink.sh --apply
+loft-ctl -s media-hardlink                          # plan only
+loft-ctl -s media-hardlink --apply --limit 1        # trial on the largest pair
+ionice -c2 -n7 nice loft-ctl -s media-hardlink --apply
 ```
 
 - A pair is a download and a library file of the same size, unique on both sides and over `MIN_MB` (50). Sizes shared by several files are reported as ambiguous and skipped.

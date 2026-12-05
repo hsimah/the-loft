@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# media-hardlink.sh — replace library copies of downloaded video with hardlinks
-# to the download, so a seeding torrent and its library file share one inode.
+# media-hardlink.sh — relink library copies of downloads as hardlinks
+# Requires: root
+# Replaces library copies of downloaded video with hardlinks to the download,
+# so a seeding torrent and its library file share one inode.
 # Pairs are a download and a library file of the same size, unique on both
 # sides, per app: complete/radarr ↔ library/movies, complete/sonarr ↔
 # library/tv, complete/audiobooks ↔ library/audiobooks. Music is left out:
 # music downloads are deleted after import, not linked.
 #
-#   sudo control-plane/media-hardlink.sh [--apply] [--limit N]
+#   loft-ctl -s media-hardlink [--apply] [--limit N]
 #
 # Without --apply it lists the pairs and the space linking would free. With
 # --apply each pair is compared byte for byte (cmp) and, only if identical,

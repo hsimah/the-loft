@@ -65,7 +65,8 @@ source_labels="$(paged "orgs/${LABEL_ORG}/labels" "[.[] | ${norm}]" | jq -c 'map
 [[ "$(jq length <<< "$source_labels")" -gt 0 ]] || die "organisation ${LABEL_ORG} has no agent:* or model:* labels"
 
 if $all; then
-  repos_json="$(paged repos/search '[.data[] | select((.mirror or .archived) | not) | .full_name]')"
+  # Filter after paging, as for labels: a page short of mirrors would end paging early.
+  repos_json="$(paged repos/search '.data' | jq -c '[.[] | select((.mirror or .archived) | not) | .full_name]')"
   mapfile -t repos < <(jq -r '.[]' <<< "$repos_json")
 else
   repos=("$@")

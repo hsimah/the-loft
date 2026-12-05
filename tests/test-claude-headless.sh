@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # test-claude-headless.sh — run rodnik's forced command against a local bare
 # repository standing in for Forgejo, with podman stubbed by a fake Claude:
-# rework merges the default branch in (up to date, clean, conflicted), refuses
-# to commit leftover conflict markers, treats "nothing to change" as success,
-# finds the JSON after prose, and review merges nothing.
+# rework merges the base in (up to date, clean, conflicted), refuses to commit
+# leftover conflict markers, treats "nothing to change" as success, finds the
+# JSON after prose, and review merges nothing. An epic branch can be the base;
+# other bases are refused.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -58,10 +59,10 @@ fake_claude() { # script body; $1 is the workspace
   export FAKE_CLAUDE PROMPT_LOG="$CASE/prompt.txt"
 }
 
-run_command() { # mode; output in $out
+run_command() { # mode [branch] [base]; output in $out
   local prompt
   prompt="$(printf 'Address the review.' | base64 -w0)"
-  out="$(PATH="$MOCK_BIN:$PATH" SSH_ORIGINAL_COMMAND="$1 hsimah/demo claude/issue-1 $prompt" bash "$SCRIPT" 2>/dev/null)"
+  out="$(PATH="$MOCK_BIN:$PATH" SSH_ORIGINAL_COMMAND="$1 hsimah/demo ${2:-claude/issue-1} $prompt${3:+ $3}" bash "$SCRIPT" 2>/dev/null)"
 }
 
 remote() { git -C "$CASE/forgejo/hsimah/demo.git" "$@"; }
@@ -153,6 +154,35 @@ run_command implement
 assert_eq "$(jq -r .outcome <<<"$out")" no-changes "implement, no edits: no-changes"
 assert_missing "$CASE/forgejo/hsimah/demo.git/refs/heads/claude/issue-1" "implement, no edits: no branch"
 
+
+# Epic base: implement branches from the epic branch, rework merges the epic
+# branch in (not main).
+new_case epic-base
+seed_commit claude/issue-1 notes.txt 'epic notes'
+fixture_git -C "$SEED" push --quiet origin claude/issue-1:claude/epic-1
+remote update-ref -d refs/heads/claude/issue-1
+fake_claude "printf 'sub\n' > \"\$1/sub.txt\"; echo '$done_json'"
+run_command implement claude/issue-2 claude/epic-1
+assert_eq "$(jq -r .outcome <<<"$out")" pushed "epic implement: pushed"
+assert_eq "$(jq -r .base_branch <<<"$out")" claude/epic-1 "epic implement: base reported"
+assert_eq "$(remote show claude/issue-2:notes.txt)" 'epic notes' "epic implement: starts from the epic"
+fixture_git -C "$SEED" fetch --quiet origin
+fixture_git -C "$SEED" switch --quiet -c epic origin/claude/epic-1
+seed_commit epic app.txt 'colour = sibling'
+fixture_git -C "$SEED" push --quiet origin epic:claude/epic-1
+seed_commit main app.txt 'colour = main-only'
+fake_claude "printf 'fixed\n' > \"\$1/sub.txt\"; echo '$done_json'"
+run_command rework claude/issue-2 claude/epic-1
+assert_eq "$(jq -r .base_merge <<<"$out")" merged "epic rework: merged the base"
+assert_eq "$(remote show claude/issue-2:app.txt)" 'colour = sibling' "epic rework: picked up the sibling, not main"
+run_command rework claude/issue-2 release
+assert_contains "$(jq -r .result <<<"$out")" "base must be" "base: non-agent branch refused"
+run_command rework claude/issue-2 claude/issue-2
+assert_contains "$(jq -r .result <<<"$out")" "base must be" "base: itself refused"
+run_command rework claude/issue-2 claude/epic-9
+assert_contains "$(jq -r .result <<<"$out")" "does not exist" "base: missing branch refused"
+run_command rework claude/issue-2 main
+assert_eq "$(jq -r .base_branch <<<"$out")" main "base: default branch named explicitly"
 # Review merges nothing, even when main is ahead.
 new_case review
 seed_commit claude/issue-1 app.txt 'colour = green'

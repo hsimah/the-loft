@@ -470,8 +470,8 @@ WIFI_DHCP_UNIT="${WIFI_DHCP_UNIT:-dhcpcd}"
 WIFI_WATCHDOG_MINUTES="${WIFI_WATCHDOG_MINUTES:-5}"
 WIFI_FW_RECOVERY="${WIFI_FW_RECOVERY:-false}"
 WIFI_FW_MODULE="${WIFI_FW_MODULE:-}"
-install -o root -g root -m 755 \
-  "${REPO_DIR}/control-plane/scripts/wifi-watchdog.sh" /usr/local/bin/loft-wifi-watchdog
+# Scheduled jobs run from the repo via loft-ctl -s; drop copies older setups installed.
+rm -f /usr/local/bin/loft-{wifi-watchdog,onedrive-pull,backup,bt-speaker,dac,dashboard-power,keyboard}
 cat > /etc/default/loft-wifi-watchdog <<EOF
 export WIFI_IFACE="${WIFI_IFACE}"
 export WIFI_DHCP_UNIT="${WIFI_DHCP_UNIT}"
@@ -480,7 +480,7 @@ export WIFI_FW_MODULE="${WIFI_FW_MODULE}"
 EOF
 cat > /etc/cron.d/loft-wifi-watchdog <<EOF
 # WiFi watchdog — restart ${WIFI_DHCP_UNIT} (and reload the driver if WIFI_FW_RECOVERY=true) if ${WIFI_IFACE} loses IPv4 — installed by setup.sh
-*/${WIFI_WATCHDOG_MINUTES} * * * * root . /etc/default/loft-wifi-watchdog && /usr/local/bin/loft-wifi-watchdog
+*/${WIFI_WATCHDOG_MINUTES} * * * * root . /etc/default/loft-wifi-watchdog && ${REPO_DIR}/loft-ctl -s wifi-watchdog
 EOF
 chmod 644 /etc/cron.d/loft-wifi-watchdog
 info "Installed WiFi watchdog cron job (${WIFI_IFACE} → ${WIFI_DHCP_UNIT}, every ${WIFI_WATCHDOG_MINUTES} min, fw-recovery=${WIFI_FW_RECOVERY})"
@@ -497,8 +497,6 @@ if [[ "${ONEDRIVE_PULL_ENABLED:-false}" == "true" ]]; then
     error "ONEDRIVE_PULL_ENABLED is true but ONEDRIVE_PULL_REMOTE/DEST are unset"
     exit 1
   fi
-  install -o root -g root -m 755 \
-    "${REPO_DIR}/control-plane/scripts/onedrive-pull.sh" /usr/local/bin/loft-onedrive-pull
   install -o root -g root -m 600 /dev/null /etc/default/loft-onedrive-pull
   cat > /etc/default/loft-onedrive-pull <<EOF
 export ONEDRIVE_PULL_REMOTE="${ONEDRIVE_PULL_REMOTE}"
@@ -510,7 +508,7 @@ EOF
   cat > /etc/cron.d/loft-onedrive-pull <<EOF
 # OneDrive -> ${ONEDRIVE_PULL_DEST} migration pull, every ${ONEDRIVE_PULL_MINUTES} min — installed by setup.sh
 # TEMPORARY: set ONEDRIVE_PULL_ENABLED="false" in host.conf and re-run setup.sh.
-*/${ONEDRIVE_PULL_MINUTES} * * * * root . /etc/default/loft-onedrive-pull && /usr/local/bin/loft-onedrive-pull >> /var/log/loft/onedrive-pull.log 2>&1
+*/${ONEDRIVE_PULL_MINUTES} * * * * root . /etc/default/loft-onedrive-pull && ${REPO_DIR}/loft-ctl -s onedrive-pull >> /var/log/loft/onedrive-pull.log 2>&1
 EOF
   chmod 644 /etc/cron.d/loft-onedrive-pull
   info "Installed OneDrive migration cron: ${ONEDRIVE_PULL_REMOTE} -> ${ONEDRIVE_PULL_DEST} (every ${ONEDRIVE_PULL_MINUTES} min)"
@@ -529,8 +527,6 @@ if [[ "${BACKUP_ENABLED:-false}" == "true" ]]; then
     error "BACKUP_ENABLED is true but BACKUP_REMOTE is unset"
     exit 1
   fi
-  install -o root -g root -m 755 \
-    "${REPO_DIR}/control-plane/scripts/backup.sh" /usr/local/bin/loft-backup
   install -d -m 700 /etc/loft/restic
   install -o root -g root -m 600 /dev/null /etc/default/loft-backup
   cat > /etc/default/loft-backup <<EOF
@@ -548,7 +544,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/default/loft-backup
-ExecStart=/usr/local/bin/loft-backup $2
+ExecStart=${REPO_DIR}/loft-ctl -s backup $2
 Nice=10
 IOSchedulingClass=idle
 TimeoutStartSec=6h

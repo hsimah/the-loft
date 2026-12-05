@@ -21,7 +21,7 @@ loft-ctl setup
 
 It also installs base packages, Docker (if missing), Git hooks, the `loft-proxy` network, Fastfetch with [laiko.txt](../../laiko.txt), and copies [daemon.json](../../daemon.json) — **which restarts Docker if it changed**. It overwrites adminhabl's `.bashrc`, `.inputrc` and `.tmux.conf` with includes of the repo's dotfiles, and rewrites SSH/sudoers config.
 
-It does not stop services removed from the manifest; stop them first. Rerun after changing directories, groups, cron, bootstrap/watchdog scripts, dotfiles or daemon settings — `loft-ctl update` does not refresh files copied into `/usr/local/bin`.
+It does not stop services removed from the manifest; stop them first. Rerun after changing directories, groups, cron or unit definitions, dotfiles or daemon settings. Scripts run from the repo through `loft-ctl -s`, so editing one needs no rerun.
 
 Kiosk wallpaper: supply `/home/rodnik/Pictures/wallpaper.webp` by hand; `Mod+Shift+r` reloads i3.
 

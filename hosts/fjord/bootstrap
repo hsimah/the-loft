@@ -35,13 +35,12 @@ systemctl restart bluealsa.service || warn "bluealsa failed; check: journalctl -
 
 rm -f /etc/cron.d/loft-bt-speaker /etc/default/loft-bt-speaker
 if [[ -n "${BT_SPEAKER_MAC:-}" ]]; then
-  install -o root -g root -m 755 "${REPO_DIR}/control-plane/scripts/bt-speaker.sh" /usr/local/bin/loft-bt-speaker
   cat > /etc/default/loft-bt-speaker <<EOF
 export BT_SPEAKER_MAC="${BT_SPEAKER_MAC}"
 EOF
-  cat > /etc/cron.d/loft-bt-speaker <<'EOF'
+  cat > /etc/cron.d/loft-bt-speaker <<EOF
 # Reconnect the Bluetooth speaker — installed by hosts/fjord/bootstrap
-* * * * * root . /etc/default/loft-bt-speaker && /usr/local/bin/loft-bt-speaker
+* * * * * root . /etc/default/loft-bt-speaker && ${REPO_DIR}/loft-ctl -s bt-speaker
 EOF
   chmod 644 /etc/cron.d/loft-bt-speaker
   info "Installed Bluetooth speaker reconnect (${BT_SPEAKER_MAC}, every minute)"

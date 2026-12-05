@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # keyboard.sh — configure and start the onboard touch keyboard on i3
-# Installed to /usr/local/bin by the calavera bootstrap and
-# run by the i3 config at login.
+# Run from the repo by
+# the i3 config at login: loft-ctl -s keyboard (as the kiosk user).
 #
 # Settings are applied on every start, before onboard reads them. The Loft
 # layout and theme are deployed to onboard's user data dir by the bootstrap.

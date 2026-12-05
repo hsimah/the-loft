@@ -2,11 +2,11 @@
 # backup.sh — encrypted off-site backups: restic to Google Drive through rclone.
 # Requires: root
 #
-#   loft-backup init               # create the restic repository (once)
-#   loft-backup backup [job...]    # nightly; default: every job in BACKUP_JOBS
-#   loft-backup check              # weekly: prune, verify, and flag stale jobs
+#   loft-ctl -s backup init               # create the restic repository (once)
+#   loft-ctl -s backup backup [job...]    # nightly; default: every job in BACKUP_JOBS
+#   loft-ctl -s backup check              # weekly: prune, verify, and flag stale jobs
 #
-# Installed by setup.sh to /usr/local/bin/loft-backup and run by systemd timers.
+# Run by systemd timers as loft-ctl -s backup.
 # Configuration comes from /etc/default/loft-backup (BACKUP_* — from host.conf).
 # One repository, <remote>/open, holds every job.
 #   docs/operations/backups.md

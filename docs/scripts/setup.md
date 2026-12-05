@@ -19,7 +19,7 @@ loft-ctl setup
 | Wi-Fi fields | Installs the watchdog script, defaults file and cron |
 | `BACKUP_*` | With `BACKUP_ENABLED=true`: installs restic and rclone, `loft-backup`, and the nightly and weekly systemd timers ([backups](../operations/backups.md)) |
 
-It also installs base packages, Docker (if missing), Git hooks, the `loft-proxy` network, Fastfetch with [laiko.txt](../../laiko.txt), and copies [daemon.json](../../daemon.json) — **which restarts Docker if it changed**. It overwrites adminhabl's `.bashrc`, `.inputrc` and `.tmux.conf` with includes of the repo's dotfiles, and rewrites SSH/sudoers config.
+It also installs base packages (including gum for the [TUI](loft-ctl.md#tui), from apt; Debian only), Docker (if missing), Git hooks, the `loft-proxy` network, Fastfetch with [laiko.txt](../../laiko.txt), and copies [daemon.json](../../daemon.json) — **which restarts Docker if it changed**. It overwrites adminhabl's `.bashrc`, `.inputrc` and `.tmux.conf` with includes of the repo's dotfiles, and rewrites SSH/sudoers config.
 
 It does not stop services removed from the manifest; stop them first. Rerun after changing directories, groups, cron or unit definitions, dotfiles or daemon settings. Scripts run from the repo through `loft-ctl -s`, so editing one needs no rerun.
 

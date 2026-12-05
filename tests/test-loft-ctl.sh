@@ -127,4 +127,8 @@ if [[ $EUID -ne 0 ]]; then
   assert_absent "$out" "sudo:" "non-root script does not elevate"
 fi
 
+run
+assert_eq "$status" 0 "bare loft-ctl without a TTY exits 0"
+assert_contains "$out" "Usage: loft-ctl <command>" "bare loft-ctl without a TTY prints usage"
+
 finish

@@ -26,7 +26,7 @@ A PR stays at `agent:ci` while the runner is down or a job never finishes. Remov
 
 - `agent:ready` counts only from `hsimah` on an issue `hsimah` wrote; the timeline is rechecked, so the payload alone cannot trigger a run.
 - `agent:review` and `agent:changes` count from `hsimah` or `rodnik`, so the loop runs implement → review → rework → review without you until approve or the round limit.
-- Issue text reaches Claude only from issues `hsimah` wrote; PR comments only from `hsimah`. Owner and runner logins and the API base URL are constants in each workflow's first Code node.
+- Issue text reaches Claude only from issues `hsimah` wrote. Issue comments from `hsimah` and `rodnik` go with it (coding: the issue; rework: the PR's linked issue), so answering an `agent:needs-human` question in a comment and re-adding `agent:ready` retries with the answer. PR comments reach rework only from `hsimah`. Owner and runner logins and the API base URL are constants in each workflow's first Code node.
 
 ## Setup
 

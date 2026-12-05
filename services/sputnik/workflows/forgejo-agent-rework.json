@@ -151,14 +151,39 @@
     },
     {
       "parameters": {
-        "jsCode": "const labelEvent = $('Read rework label event').first().json;\nconst pullRequest = $('Get pull request').first().json;\nconst timelineEvents = $('Get PR timeline').all().map((item) => item.json);\nconst runnerReviews = $('Get PR reviews')\n  .all()\n  .map((item) => item.json)\n  .filter((review) => review.user?.login === labelEvent.runnerLogin);\nconst linkedIssue = $input.first().json;\nconst currentLabelNames = (pullRequest.labels ?? []).map((label) => label.name);\n\nconst latestChangesLabeller = timelineEvents\n  .filter((timelineEvent) => timelineEvent.type === 'label' && timelineEvent.label?.name === 'agent:changes')\n  .at(-1)?.user?.login;\n\nconst latestRunnerReview = runnerReviews.at(-1);\nconst feedbackSince = latestRunnerReview?.submitted_at ? Date.parse(latestRunnerReview.submitted_at) : 0;\nconst ownerFeedback = timelineEvents\n  .filter((timelineEvent) => ['comment', 'review', 'code'].includes(timelineEvent.type))\n  .filter((timelineEvent) => timelineEvent.user?.login === labelEvent.ownerLogin)\n  .filter((timelineEvent) => Date.parse(timelineEvent.created_at ?? 0) > feedbackSince)\n  .map((timelineEvent) => String(timelineEvent.body ?? '').trim())\n  .filter(Boolean);\n\nconst gateFailures = [];\nif (pullRequest.state !== 'open' || pullRequest.merged) {\n  gateFailures.push('pull request is not open');\n}\nif (!String(pullRequest.head?.ref ?? '').startsWith('claude/')) {\n  gateFailures.push(`head branch ${pullRequest.head?.ref} is not a claude/ branch`);\n}\nif (pullRequest.head?.repo?.full_name !== labelEvent.repositoryFullName) {\n  gateFailures.push('head branch lives in another repository');\n}\nif (!currentLabelNames.includes('agent:changes')) {\n  gateFailures.push('agent:changes is no longer on the pull request');\n}\nif (currentLabelNames.includes('agent:working')) {\n  gateFailures.push('pull request is already being reworked');\n}\nif (!labelEvent.trustedLabellers.includes(latestChangesLabeller)) {\n  gateFailures.push(`agent:changes was last added by ${latestChangesLabeller ?? 'nobody'}`);\n}\nif (!latestRunnerReview && ownerFeedback.length === 0) {\n  gateFailures.push('there is no review or comment to act on');\n}\n\nif (gateFailures.length > 0) {\n  console.log(`Rework gate stopped #${labelEvent.pullRequestNumber}: ${gateFailures.join('; ')}`);\n  return [];\n}\n\nconst linkedIssueIsFromOwner =\n  Number.isInteger(linkedIssue.number) && linkedIssue.user?.login === labelEvent.ownerLogin;\nconst handoffLabelNames = ['agent:review', 'agent:ci', 'agent:changes', 'agent:human', 'agent:needs-human'];\nconst unrelatedLabelNames = currentLabelNames.filter((labelName) => !handoffLabelNames.includes(labelName));\n\nreturn [\n  {\n    json: {\n      ...labelEvent,\n      headBranchName: pullRequest.head.ref,\n      baseBranchName: pullRequest.base.ref,\n      linkedIssueText: linkedIssueIsFromOwner\n        ? `Issue #${linkedIssue.number}: ${linkedIssue.title}\\n\\n${linkedIssue.body ?? ''}`\n        : '',\n      latestClaudeReview: latestRunnerReview?.body ?? '',\n      ownerFeedback,\n      claimedLabelNames: [...unrelatedLabelNames, 'agent:working'],\n    },\n  },\n];\n\n"
+        "url": "={{ $('Read rework label event').first().json.forgejoApiBaseUrl }}/repos/{{ $('Read rework label event').first().json.repositoryFullName }}/issues/{{ $('Get linked issue').first().json.number ?? 0 }}/comments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "3f250444-7f1a-4721-8592-13fda278224c",
+      "name": "Get linked issue comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1072,
+        16
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LBABDeGEQWxe1Kl7",
+          "name": "Forgejo credential (rodnik)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const labelEvent = $('Read rework label event').first().json;\nconst pullRequest = $('Get pull request').first().json;\nconst timelineEvents = $('Get PR timeline').all().map((item) => item.json);\nconst runnerReviews = $('Get PR reviews')\n  .all()\n  .map((item) => item.json)\n  .filter((review) => review.user?.login === labelEvent.runnerLogin);\nconst linkedIssue = $('Get linked issue').first().json;\nconst trustedCommenters = [labelEvent.ownerLogin, labelEvent.runnerLogin];\nconst linkedIssueComments = $input\n  .all()\n  .map((item) => item.json)\n  .filter((comment) => trustedCommenters.includes(comment.user?.login))\n  .map((comment) => `--- ${comment.user.login}, ${comment.created_at} ---\\n${String(comment.body ?? '').trim()}`)\n  .join('\\n\\n');\nconst currentLabelNames = (pullRequest.labels ?? []).map((label) => label.name);\n\nconst latestChangesLabeller = timelineEvents\n  .filter((timelineEvent) => timelineEvent.type === 'label' && timelineEvent.label?.name === 'agent:changes')\n  .at(-1)?.user?.login;\n\nconst latestRunnerReview = runnerReviews.at(-1);\nconst feedbackSince = latestRunnerReview?.submitted_at ? Date.parse(latestRunnerReview.submitted_at) : 0;\nconst ownerFeedback = timelineEvents\n  .filter((timelineEvent) => ['comment', 'review', 'code'].includes(timelineEvent.type))\n  .filter((timelineEvent) => timelineEvent.user?.login === labelEvent.ownerLogin)\n  .filter((timelineEvent) => Date.parse(timelineEvent.created_at ?? 0) > feedbackSince)\n  .map((timelineEvent) => String(timelineEvent.body ?? '').trim())\n  .filter(Boolean);\n\nconst gateFailures = [];\nif (pullRequest.state !== 'open' || pullRequest.merged) {\n  gateFailures.push('pull request is not open');\n}\nif (!String(pullRequest.head?.ref ?? '').startsWith('claude/')) {\n  gateFailures.push(`head branch ${pullRequest.head?.ref} is not a claude/ branch`);\n}\nif (pullRequest.head?.repo?.full_name !== labelEvent.repositoryFullName) {\n  gateFailures.push('head branch lives in another repository');\n}\nif (!currentLabelNames.includes('agent:changes')) {\n  gateFailures.push('agent:changes is no longer on the pull request');\n}\nif (currentLabelNames.includes('agent:working')) {\n  gateFailures.push('pull request is already being reworked');\n}\nif (!labelEvent.trustedLabellers.includes(latestChangesLabeller)) {\n  gateFailures.push(`agent:changes was last added by ${latestChangesLabeller ?? 'nobody'}`);\n}\nif (!latestRunnerReview && ownerFeedback.length === 0) {\n  gateFailures.push('there is no review or comment to act on');\n}\n\nif (gateFailures.length > 0) {\n  console.log(`Rework gate stopped #${labelEvent.pullRequestNumber}: ${gateFailures.join('; ')}`);\n  return [];\n}\n\nconst linkedIssueIsFromOwner =\n  Number.isInteger(linkedIssue.number) && linkedIssue.user?.login === labelEvent.ownerLogin;\nconst handoffLabelNames = ['agent:review', 'agent:ci', 'agent:changes', 'agent:human', 'agent:needs-human'];\nconst unrelatedLabelNames = currentLabelNames.filter((labelName) => !handoffLabelNames.includes(labelName));\n\nreturn [\n  {\n    json: {\n      ...labelEvent,\n      headBranchName: pullRequest.head.ref,\n      baseBranchName: pullRequest.base.ref,\n      linkedIssueText: linkedIssueIsFromOwner\n        ? `Issue #${linkedIssue.number}: ${linkedIssue.title}\\n\\n${linkedIssue.body ?? ''}`\n        : '',\n      linkedIssueComments: linkedIssueIsFromOwner ? linkedIssueComments : '',\n      latestClaudeReview: latestRunnerReview?.body ?? '',\n      ownerFeedback,\n      claimedLabelNames: [...unrelatedLabelNames, 'agent:working'],\n    },\n  },\n];\n\n\n"
       },
       "id": "b498cae4-74f4-48db-b6cd-f67c8e7713f6",
       "name": "Check rework gate",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1072,
+        1312,
         16
       ]
     },
@@ -178,7 +203,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1312,
+        1552,
         16
       ],
       "credentials": {
@@ -190,14 +215,14 @@
     },
     {
       "parameters": {
-        "jsCode": "const gatePassed = $('Check rework gate').first().json;\nconst labelsAfterClaim = $input.all().map((item) => item.json);\n\nif (!labelsAfterClaim.some((label) => label.name === 'agent:working')) {\n  throw new Error('agent:working was not applied to the pull request. Check the label exists in the organisation.');\n}\n\nconst ownerFeedbackText = gatePassed.ownerFeedback\n  .map((feedbackBody, feedbackIndex) => `--- Comment ${feedbackIndex + 1} ---\\n${feedbackBody}`)\n  .join('\\n\\n');\n\nconst reworkPrompt = `Address the review feedback on pull request #${gatePassed.pullRequestNumber} in ${gatePassed.repositoryFullName}.\nYou are on its branch, ${gatePassed.headBranchName}. The base branch is origin/${gatePassed.baseBranchName}.\nFollow CLAUDE.md if the repository has one. The feedback below is the whole task.\n\nThe issue this pull request implements (empty if none):\n<issue>\n${gatePassed.linkedIssueText}\n</issue>\n\nThe latest automated review (empty if none): either a Claude code review, or the failing CI\nsteps and their logs for the commit you are on:\n<automated-review>\n${gatePassed.latestClaudeReview}\n</automated-review>\n\nComments from ${gatePassed.ownerLogin}, the repository owner, since that review (empty if none).\nWhere they conflict with the automated review, the owner's comments win:\n<owner-feedback>\n${ownerFeedbackText}\n</owner-feedback>\n\nFix every required change. Nits are optional. Only edit files: the repository's .git is read-only,\nand the host commits and pushes your changes when you finish.\n\nYou cannot install dependencies or reach the network, so you cannot run the test suite here.\nCI runs after the host pushes your change: read the workflows in .forgejo/workflows (or\n.github/workflows if there is none) and make sure your change would pass them.\n\nWhen you are finished, reply with ONLY one JSON object and nothing else:\n{\"status\": \"done\", \"commit_message\": \"fix: <summary>\\\\n\\\\n<one line per review point you addressed>\"}\n\nIf the feedback is unclear or contradicts the issue, change nothing and reply with ONLY:\n{\"status\": \"needs-human\", \"reason\": \"<what you need decided>\"}`;\n\nconst encodedPrompt = Buffer.from(reworkPrompt, 'utf8').toString('base64');\nconst maximumEncodedPromptLength = 100000;\nif (encodedPrompt.length > maximumEncodedPromptLength) {\n  throw new Error(`Rework prompt for #${gatePassed.pullRequestNumber} is too long (${encodedPrompt.length} base64 characters).`);\n}\n\nreturn [\n  {\n    json: {\n      ...gatePassed,\n      sshCommand: `rework ${gatePassed.repositoryFullName} ${gatePassed.headBranchName} ${encodedPrompt}`,\n    },\n  },\n];\n\n"
+        "jsCode": "const gatePassed = $('Check rework gate').first().json;\nconst labelsAfterClaim = $input.all().map((item) => item.json);\n\nif (!labelsAfterClaim.some((label) => label.name === 'agent:working')) {\n  throw new Error('agent:working was not applied to the pull request. Check the label exists in the organisation.');\n}\n\nconst ownerFeedbackText = gatePassed.ownerFeedback\n  .map((feedbackBody, feedbackIndex) => `--- Comment ${feedbackIndex + 1} ---\\n${feedbackBody}`)\n  .join('\\n\\n');\n\nconst reworkPrompt = `Address the review feedback on pull request #${gatePassed.pullRequestNumber} in ${gatePassed.repositoryFullName}.\nYou are on its branch, ${gatePassed.headBranchName}. The base branch is origin/${gatePassed.baseBranchName}.\nFollow CLAUDE.md if the repository has one. The feedback below is the whole task.\n\nThe issue this pull request implements (empty if none):\n<issue>\n${gatePassed.linkedIssueText}\n</issue>\n\nComments on that issue, oldest first, from ${gatePassed.ownerLogin} and ${gatePassed.runnerLogin} (empty if none).\nThe latest from ${gatePassed.ownerLogin} wins over the issue body:\n<issue-comments>\n${gatePassed.linkedIssueComments}\n</issue-comments>\n\nThe latest automated review (empty if none): either a Claude code review, or the failing CI\nsteps and their logs for the commit you are on:\n<automated-review>\n${gatePassed.latestClaudeReview}\n</automated-review>\n\nComments from ${gatePassed.ownerLogin}, the repository owner, since that review (empty if none).\nWhere they conflict with the automated review, the owner's comments win:\n<owner-feedback>\n${ownerFeedbackText}\n</owner-feedback>\n\nFix every required change. Nits are optional. Only edit files: the repository's .git is read-only,\nand the host commits and pushes your changes when you finish.\n\nYou cannot install dependencies or reach the network, so you cannot run the test suite here.\nCI runs after the host pushes your change: read the workflows in .forgejo/workflows (or\n.github/workflows if there is none) and make sure your change would pass them.\n\nWhen you are finished, reply with ONLY one JSON object and nothing else:\n{\"status\": \"done\", \"commit_message\": \"fix: <summary>\\\\n\\\\n<one line per review point you addressed>\"}\n\nIf the feedback is unclear or contradicts the issue, change nothing and reply with ONLY:\n{\"status\": \"needs-human\", \"reason\": \"<what you need decided>\"}`;\n\nconst encodedPrompt = Buffer.from(reworkPrompt, 'utf8').toString('base64');\nconst maximumEncodedPromptLength = 100000;\nif (encodedPrompt.length > maximumEncodedPromptLength) {\n  throw new Error(`Rework prompt for #${gatePassed.pullRequestNumber} is too long (${encodedPrompt.length} base64 characters).`);\n}\n\nreturn [\n  {\n    json: {\n      ...gatePassed,\n      sshCommand: `rework ${gatePassed.repositoryFullName} ${gatePassed.headBranchName} ${encodedPrompt}`,\n    },\n  },\n];\n\n\n"
       },
       "id": "4d1375d5-cce7-481e-873c-bc44db7797c7",
       "name": "Build rework request",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1552,
+        1792,
         16
       ]
     },
@@ -211,7 +236,7 @@
       "type": "n8n-nodes-base.ssh",
       "typeVersion": 1,
       "position": [
-        1792,
+        2032,
         16
       ],
       "credentials": {
@@ -231,7 +256,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2032,
+        2272,
         16
       ]
     },
@@ -251,7 +276,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2272,
+        2512,
         16
       ],
       "credentials": {
@@ -274,7 +299,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2512,
+        2752,
         16
       ],
       "executeOnce": true,
@@ -294,7 +319,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2752,
+        2992,
         16
       ]
     },
@@ -314,7 +339,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2992,
+        3232,
         16
       ],
       "credentials": {
@@ -386,7 +411,7 @@
       "main": [
         [
           {
-            "node": "Check rework gate",
+            "node": "Get linked issue comments",
             "type": "main",
             "index": 0
           }
@@ -475,6 +500,17 @@
         [
           {
             "node": "Set final PR labels",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get linked issue comments": {
+      "main": [
+        [
+          {
+            "node": "Check rework gate",
             "type": "main",
             "index": 0
           }

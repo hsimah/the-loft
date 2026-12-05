@@ -8,7 +8,8 @@
 | `stop <services> / --all` | Compose `down` (volumes kept) |
 | `restart <services> / --all` | `stop`, then `start`; no pull or build. A failed stop skips the start |
 | `rebuild <services> / --all` | `pull` (skipping local builds) and `build` while running, then `down`, `up -d`; **no health check** |
-| `health [services]` | Container and URL checks ([contract](common-sh.md)) |
+| `health [--json] [services]` | Container and URL checks ([contract](common-sh.md)); `--json` prints [one JSON document](common-sh.md#json-schema) instead of text, same exit code |
+| `status [--json] [services]` | One container snapshot, no waiting: state, health, missing expected containers. Exits 0 unless a compose file is missing; read `.ok` for state |
 | `update <services> / --all` | Git fetch + fast-forward (`--branch`, default `main`; `--no-pull` skips), rebuild, health |
 | `setup` | [Provision this host](setup.md); elevates with sudo; no arguments |
 | `deploy clog [--plan] [version]` | Latest or given [Clog](../services/clog.md#deploy-and-update) release on Viking |

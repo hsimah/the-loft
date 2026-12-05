@@ -1,6 +1,6 @@
 # Capcom — Home Assistant
 
-[Compose](../../services/capcom/docker-compose.yml) runs Home Assistant (`capcom`) on space-needle with host networking, so discovery and LAN integrations work. It listens on 8123. Caddy routes `capcom.loft.hsimah.com` (LAN only; never on the tunnel). [Lady Grey](../hosts/lady-grey.md) is its wall tablet.
+[Compose](../../services/capcom/docker-compose.yml) runs Home Assistant (`capcom`) on space-needle with host networking, so discovery and LAN integrations work. It listens on 8123. Caddy routes `capcom.loft.hsimah.com` (LAN only; never on the tunnel).
 
 Live on space-needle; onboarded.
 

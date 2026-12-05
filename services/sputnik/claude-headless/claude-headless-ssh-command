@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # SSH forced command for rodnik. Accepted requests:
 #   implement <owner/repository> <claude/branch> <base64-prompt>   new branch from the default branch, commit, push
-#   rework    <owner/repository> <claude/branch> <base64-prompt>   existing branch, commit, push
+#   rework    <owner/repository> <claude/branch> <base64-prompt>   existing branch, merge the default branch in, commit, push
 #   review    <owner/repository> <claude/branch> <base64-prompt>   existing branch, read-only, nothing pushed
 #
 # All git that talks to Forgejo runs here on the host. Claude only edits files inside the sandbox.
 # For implement and rework, Claude's final message must be one JSON object:
 #   {"status": "done", "commit_message": "type: summary\n\nbody"}
 #   {"status": "needs-human", "reason": "what is missing"}
+#
+# rework first merges the default branch into the agent branch, so work that
+# landed meanwhile never blocks it. Conflicts are left in the working tree for
+# Claude to resolve; the host commits the merge only once no marker remains.
 set -euo pipefail
 
 readonly mirrors_root="$HOME/mirrors"
@@ -28,6 +32,9 @@ readonly agent_branch_pattern='^claude/[A-Za-z0-9][A-Za-z0-9._-]*$'
 readonly base64_pattern='^[A-Za-z0-9+/]+={0,2}$'
 
 workspace_directory=""
+merge_outcome="none"
+merged_conflict_files=()
+sandbox_prompt_preamble=""
 
 fail_with_json_error() {
   jq --null-input --arg errorMessage "$1" '{is_error: true, outcome: "rejected", result: $errorMessage}'
@@ -63,9 +70,51 @@ mirror_has_branch() {
   host_git -C "$target_mirror_directory" rev-parse --verify --quiet "refs/heads/$candidate_branch" >/dev/null
 }
 
+host_git_as_runner() {
+  host_git -c user.name="$commit_author_name" -c user.email="$commit_author_email" "$@"
+}
+
+# Sets merge_outcome to up-to-date, merged (clean, committed) or conflicted
+# (merge in progress, markers in the working tree, preamble written for Claude).
+merge_default_branch_into_workspace() {
+  local merge_source="origin/$default_branch_name" conflict_file
+  if host_git -C "$workspace_directory" merge-base --is-ancestor "$merge_source" HEAD; then
+    merge_outcome="up-to-date"
+    return 0
+  fi
+  if host_git_as_runner -C "$workspace_directory" merge --quiet --no-edit "$merge_source" >/dev/null 2>&1; then
+    merge_outcome="merged"
+    return 0
+  fi
+  mapfile -t merged_conflict_files < <(host_git -C "$workspace_directory" diff --name-only --diff-filter=U)
+  (( ${#merged_conflict_files[@]} > 0 )) \
+    || fail_with_json_error "could not merge $merge_source into $branch_name"
+  merge_outcome="conflicted"
+  sandbox_prompt_preamble="Before you started, the host merged $merge_source into $branch_name to pick up work that landed there meanwhile. These files conflict:
+"
+  for conflict_file in "${merged_conflict_files[@]}"; do
+    sandbox_prompt_preamble+="- $conflict_file
+"
+  done
+  sandbox_prompt_preamble+="
+Resolve every conflict first, then do the task below. Keep the intent of both sides; $merge_source is already accepted work, so adapt this branch to it rather than undoing it. Remove every conflict marker; the host will not commit while one remains. The merge is in progress, and these read-only commands show each side: git diff, git log -p HEAD..MERGE_HEAD -- <file> (what $merge_source changed) and git log -p MERGE_HEAD..HEAD -- <file> (what this branch changed).
+
+"
+}
+
+files_with_conflict_markers() {
+  local conflict_file
+  for conflict_file in "${merged_conflict_files[@]}"; do
+    [[ -f "$workspace_directory/$conflict_file" ]] || continue
+    if grep -qE '^(<{7}|>{7})( |$)' -- "$workspace_directory/$conflict_file"; then
+      printf '%s\n' "$conflict_file"
+    fi
+  done
+}
+
 run_claude_in_sandbox() {
   local workspace_mount_mode="$1" encoded_prompt="$2"
-  base64 --decode <<<"$encoded_prompt" \
+  { printf '%s' "$sandbox_prompt_preamble"; base64 --decode <<<"$encoded_prompt"; } \
     | podman run --rm --interactive \
         --userns=keep-id \
         --read-only \
@@ -89,13 +138,30 @@ claude_run_succeeded() {
   jq -e '.is_error == false' >/dev/null 2>&1 <<<"$1"
 }
 
+# The whole reply as JSON, else the last line that is a JSON object, so prose
+# before the object does not lose it.
 extract_claude_outcome_object() {
-  local claude_json_output="$1"
-  jq -r '.result // ""' <<<"$claude_json_output" 2>/dev/null \
-    | sed -e '/^[[:space:]]*```/d' \
-    | jq -c 'select(type == "object")' 2>/dev/null \
-    | tail -n 1 \
-    || true
+  local claude_json_output="$1" claude_result_text result_line parsed_object last_object=""
+  claude_result_text="$(jq -r '.result // ""' <<<"$claude_json_output" 2>/dev/null | sed -e '/^[[:space:]]*```/d' || true)"
+  parsed_object="$(jq -c 'select(type == "object")' 2>/dev/null <<<"$claude_result_text" | tail -n 1 || true)"
+  if [[ -n "$parsed_object" ]]; then
+    printf '%s\n' "$parsed_object"
+    return 0
+  fi
+  while IFS= read -r result_line; do
+    [[ "$result_line" =~ ^[[:space:]]*\{ ]] || continue
+    parsed_object="$(jq -c 'select(type == "object")' 2>/dev/null <<<"$result_line" || true)"
+    [[ -n "$parsed_object" ]] && last_object="$parsed_object"
+  done <<<"$claude_result_text"
+  printf '%s\n' "$last_object"
+}
+
+push_workspace_head() { # outcome-on-success claude-json-output [reason]
+  if host_git -C "$workspace_directory" push --quiet origin "HEAD:refs/heads/$branch_name" 2>/dev/null; then
+    emit_result "$1" "$(host_git -C "$workspace_directory" rev-parse HEAD)" "${3:-}" "$2"
+  else
+    emit_result "push-failed" "" "git push to $branch_name was rejected" "$2"
+  fi
 }
 
 emit_result() {
@@ -116,6 +182,8 @@ emit_result() {
     --arg pushedCommit "$pushed_commit" \
     --arg reason "$reason" \
     --argjson claude "$claude_json_value" \
+    --arg mergeOutcome "$merge_outcome" \
+    --argjson conflictFiles "$(printf '%s\n' "${merged_conflict_files[@]}" | jq -R . | jq -s 'map(select(. != ""))')" \
     '{
       is_error: ($outcome | IN("claude-error", "unparseable-result", "push-failed")),
       mode: $mode,
@@ -123,6 +191,8 @@ emit_result() {
       repository: $repository,
       branch: $branch,
       base_branch: $baseBranch,
+      base_merge: $mergeOutcome,
+      conflict_files: $conflictFiles,
       outcome: $outcome,
       pushed_commit: (if $pushedCommit == "" then null else $pushedCommit end),
       reason: (if $reason == "" then null else $reason end),
@@ -192,6 +262,10 @@ host_git clone --quiet --local "$mirror_directory" "$workspace_directory"
 host_git -C "$workspace_directory" switch --quiet --create "$branch_name" "$checkout_start_point"
 host_git -C "$workspace_directory" remote set-url origin "$forgejo_ssh_host_alias:$repository_full_name.git"
 
+if [[ "$requested_mode" == rework ]]; then
+  merge_default_branch_into_workspace
+fi
+
 if [[ "$requested_mode" == review ]]; then
   claude_json_output="$(run_claude_in_sandbox ro "$base64_encoded_prompt")" || true
   if claude_run_succeeded "$claude_json_output"; then
@@ -219,20 +293,28 @@ case "$claude_status" in
     ;;
   done)
     commit_message="$(jq -r '.commit_message // ""' <<<"$claude_outcome_object")"
-    if [[ -z "$(host_git -C "$workspace_directory" status --porcelain)" ]]; then
-      emit_result "no-changes" "" "Claude reported done but changed no files" "$claude_json_output"
+    unresolved_conflict_files="$(files_with_conflict_markers)"
+    if [[ -n "$unresolved_conflict_files" ]]; then
+      emit_result "unresolved-conflicts" "" \
+        "Conflict markers remain after merging origin/$default_branch_name: ${unresolved_conflict_files//$'\n'/, }" \
+        "$claude_json_output"
+    elif [[ -z "$(host_git -C "$workspace_directory" status --porcelain)" ]]; then
+      if [[ "$requested_mode" == implement ]]; then
+        emit_result "no-changes" "" "Claude reported done but changed no files" "$claude_json_output"
+      elif [[ "$(host_git -C "$workspace_directory" rev-parse HEAD)" != "$(host_git -C "$workspace_directory" rev-parse "origin/$branch_name")" ]]; then
+        push_workspace_head "nothing-to-change" "$claude_json_output" "Claude found nothing to change; pushed the merge of origin/$default_branch_name"
+      else
+        emit_result "nothing-to-change" "" "Claude found nothing to change" "$claude_json_output"
+      fi
     elif [[ -z "${commit_message//[[:space:]]/}" ]]; then
       emit_result "unparseable-result" "" "Claude reported done without a commit_message" "$claude_json_output"
     else
-      host_git -C "$workspace_directory" add --all
-      host_git -C "$workspace_directory" \
-        -c user.name="$commit_author_name" -c user.email="$commit_author_email" \
-        commit --quiet --file=- <<<"$commit_message"
-      if host_git -C "$workspace_directory" push --quiet origin "HEAD:refs/heads/$branch_name" 2>/dev/null; then
-        emit_result "pushed" "$(host_git -C "$workspace_directory" rev-parse HEAD)" "" "$claude_json_output"
-      else
-        emit_result "push-failed" "" "git push to $branch_name was rejected" "$claude_json_output"
+      if [[ "$merge_outcome" == conflicted ]]; then
+        commit_message+=$'\n\n'"Merges origin/$default_branch_name; resolved conflicts in ${merged_conflict_files[*]}."
       fi
+      host_git -C "$workspace_directory" add --all
+      host_git_as_runner -C "$workspace_directory" commit --quiet --file=- <<<"$commit_message"
+      push_workspace_head "pushed" "$claude_json_output"
     fi
     ;;
   *)

@@ -11,7 +11,6 @@ Fleet configuration for The Loft: shared service definitions, per-host configura
 | [fjord](docs/hosts/fjord.md) | Raspberry Pi 3 B+ | Bluetooth Snapcast client (monitored) |
 | [calavera](docs/hosts/calavera.md) | Surface Pro 2 | Downstairs Snapcast client + touch dashboard |
 | [woodstock](docs/hosts/woodstock.md) | Surface Pro (1st gen) | Upstairs Snapcast client + touch dashboard |
-| [lady-grey](docs/hosts/lady-grey.md) | Surface Pro 4 (Fedora) | Home Assistant wall tablet (niri) |
 | [helarctos](docs/hosts/helarctos.md) | Minisforum MS-S1 MAX (Strix Halo, 128 GB) | Local inference for household services; Forgejo Actions runner |
 
 ## Services
@@ -28,7 +27,6 @@ Fleet configuration for The Loft: shared service definitions, per-host configura
 | [mushr](docs/services/mushr.md) | space-needle, viking | Caddy + Cloudflare Tunnel + LAN DNS |
 | [pawpcorn](docs/services/pawpcorn.md) | space-needle | Plex |
 | [pawst](docs/services/pawst.md) | viking | Blog `hsimah.com` |
-| [pupshow](docs/hosts/lady-grey.md#photo-frame) | lady-grey | Immich Kiosk photo frame for Hubbl |
 | [snoot](docs/services/snoot.md) | all | Beszel agent |
 | [sputnik](docs/services/sputnik.md) | space-needle; helarctos (`gpu`) | Open WebUI + n8n on llama-swap models; llama-swap on the iGPU |
 | [stellarr](docs/services/stellarr.md) | space-needle | *arr stack, LazyLibrarian, Audiobookshelf; Transmission + slskd behind NordVPN |

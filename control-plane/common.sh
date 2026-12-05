@@ -38,52 +38,65 @@ compose_args_for() {
 }
 
 # ── Container health check ─────────────────────────────────────────────────────
+# Shared by text and --json output. CT_EXPECTED: active Compose services;
+# CT_ROWS: "service|container|state|health" lines from the latest snapshot.
+CT_EXPECTED=""
+CT_ROWS=""
+
+# Respect the active profiles; one-off CLI profiles are normally inactive.
+resolve_expected() {
+  local compose_args="$1"
+  # shellcheck disable=SC2086
+  if ! CT_EXPECTED=$(docker compose ${compose_args} config --services) || [[ -z "$CT_EXPECTED" ]]; then
+    CT_EXPECTED=""
+    return 1
+  fi
+}
+
+# Every expected service present, running, and healthy where it has a check.
+containers_ok() {
+  [[ -n "$CT_ROWS" ]] || return 1
+  local expected_service reported_service name state health found
+  while IFS= read -r expected_service; do
+    found=false
+    while IFS='|' read -r reported_service name state health; do
+      [[ "$reported_service" == "$expected_service" ]] || continue
+      found=true
+      if [[ "$state" != "running" || ( -n "$health" && "$health" != "healthy" ) ]]; then
+        return 1
+      fi
+    done <<< "$CT_ROWS"
+    $found || return 1
+  done <<< "$CT_EXPECTED"
+}
+
+# poll_containers args timeout — snapshot until ok or timeout (0 = one snapshot).
+poll_containers() {
+  local compose_args="$1" timeout="$2" elapsed=0
+  while :; do
+    # shellcheck disable=SC2086
+    CT_ROWS=$(docker compose ${compose_args} ps --all --format '{{.Service}}|{{.Name}}|{{.State}}|{{.Health}}' 2>/dev/null) || CT_ROWS=""
+    containers_ok && return 0
+    (( elapsed >= timeout - HC_INTERVAL )) && return 1
+    sleep "$HC_INTERVAL"
+    (( elapsed += HC_INTERVAL ))
+  done
+}
+
 check_containers() {
   local compose_args="$1"
   local service="$2"
-  local elapsed=0
-  local expected
 
-  # Respect the active profiles; one-off CLI profiles are normally inactive.
-  # shellcheck disable=SC2086
-  if ! expected=$(docker compose ${compose_args} config --services) || [[ -z "$expected" ]]; then
+  if ! resolve_expected "$compose_args"; then
     echo "  FAIL: Could not resolve active containers for ${service}."
     return 1
   fi
 
   echo "  Checking containers for ${service}..."
-  while (( elapsed < HC_TIMEOUT )); do
-    local states
-    # shellcheck disable=SC2086
-    states=$(docker compose ${compose_args} ps --all --format '{{.Service}}|{{.State}}|{{.Health}}' 2>/dev/null) || states=""
-
-    if [[ -z "$states" ]]; then
-      sleep "$HC_INTERVAL"
-      (( elapsed += HC_INTERVAL ))
-      continue
-    fi
-
-    local all_running=true expected_service reported_service state health found
-    while IFS= read -r expected_service; do
-      found=false
-      while IFS='|' read -r reported_service state health; do
-        [[ "$reported_service" == "$expected_service" ]] || continue
-        found=true
-        if [[ "$state" != "running" || ( -n "$health" && "$health" != "healthy" ) ]]; then
-          all_running=false
-        fi
-      done <<< "$states"
-      $found || all_running=false
-    done <<< "$expected"
-
-    if $all_running; then
-      echo "  All active containers running; configured Docker healthchecks healthy."
-      return 0
-    fi
-
-    sleep "$HC_INTERVAL"
-    (( elapsed += HC_INTERVAL ))
-  done
+  if poll_containers "$compose_args" "$HC_TIMEOUT"; then
+    echo "  All active containers running; configured Docker healthchecks healthy."
+    return 0
+  fi
 
   echo "  WARNING: Containers missing, stopped, or not healthy after ${HC_TIMEOUT}s."
   # shellcheck disable=SC2086
@@ -91,91 +104,153 @@ check_containers() {
   return 1
 }
 
+# containers_json args timeout — JSON report of the active services'
+# containers. Returns 1 when the text check would fail.
+containers_json() {
+  local compose_args="$1" timeout="$2" ok=true
+  if ! resolve_expected "$compose_args"; then
+    echo '{"ok":false,"error":"could not resolve active containers","containers":[],"missing":[]}'
+    return 1
+  fi
+  poll_containers "$compose_args" "$timeout" || ok=false
+  jq -nc --arg expected "$CT_EXPECTED" --arg rows "$CT_ROWS" --argjson ok "$ok" '
+    ($expected | split("\n") | map(select(length > 0))) as $exp
+    | ($rows | split("\n") | map(select(length > 0) | split("|")
+        | {service: .[0], name: .[1], state: .[2],
+           health: (if (.[3] // "") == "" then null else .[3] end)})
+        | map(select(.service as $s | $exp | index($s)))
+        | map(. + {ok: (.state == "running" and (.health == null or .health == "healthy"))})) as $c
+    | {ok: $ok, containers: $c, missing: ($exp - ($c | map(.service)))}'
+  $ok
+}
+
 # ── Web UI health check ──────────────────────────────────────────────────────
 TIERS=(local lan ssl)
+
+# probe_url url [warn_only] — sets URL_CODE and URL_RESULT (ok|warn|fail).
+URL_CODE=""
+URL_RESULT=""
+probe_url() {
+  local url="$1"
+  local warn_only="${2:-false}"
+
+  # curl already emits 000 on connection failure; do not append another code.
+  if ! URL_CODE=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 "$url" 2>/dev/null); then
+    URL_CODE="000"
+  fi
+
+  # Every checked URL is the app or Caddy in front of it, so 5xx means the
+  # app is down or failing (a 502 is Caddy reporting a dead upstream).
+  if [[ "$URL_CODE" == "000" || "$URL_CODE" == 5* ]]; then
+    if $warn_only; then URL_RESULT=warn; else URL_RESULT=fail; fi
+  else
+    URL_RESULT=ok
+  fi
+}
 
 check_url() {
   local url="$1"
   local tier="$2"
   local warn_only="${3:-false}"
 
-  local http_code
-  # curl already emits 000 on connection failure; do not append another code.
-  if ! http_code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 "$url" 2>/dev/null); then
-    http_code="000"
-  fi
+  probe_url "$url" "$warn_only"
 
-  if [[ "$http_code" == "000" ]]; then
+  if [[ "$URL_CODE" == "000" ]]; then
     if $warn_only; then
       printf "      %-5s  WARNING  %s (VPN-dependent)\n" "$tier" "$url"
     else
       printf "      %-5s  FAIL     %s — no response\n" "$tier" "$url"
       return 1
     fi
-  elif [[ "$http_code" == 5* ]]; then
-    # Every checked URL is the app or Caddy in front of it, so 5xx means the
-    # app is down or failing (a 502 is Caddy reporting a dead upstream).
+  elif [[ "$URL_CODE" == 5* ]]; then
     if $warn_only; then
-      printf "      %-5s  WARNING  %s — HTTP %s (VPN-dependent)\n" "$tier" "$url" "$http_code"
+      printf "      %-5s  WARNING  %s — HTTP %s (VPN-dependent)\n" "$tier" "$url" "$URL_CODE"
     else
-      printf "      %-5s  FAIL     %s — HTTP %s\n" "$tier" "$url" "$http_code"
+      printf "      %-5s  FAIL     %s — HTTP %s\n" "$tier" "$url" "$URL_CODE"
       return 1
     fi
   else
-    printf "      %-5s  OK       %s — HTTP %s\n" "$tier" "$url" "$http_code"
+    printf "      %-5s  OK       %s — HTTP %s\n" "$tier" "$url" "$URL_CODE"
   fi
   return 0
 }
 
-# Check all tiers for a single endpoint label
-check_endpoint() {
-  local label="$1"
-  local warn_only="${2:-false}"
-  local failed=0
-
-  for tier in "${TIERS[@]}"; do
-    local key="${label}:${tier}"
-    local url=""
-
-    if $warn_only; then
-      url="${HEALTH_URLS_WARN[$key]:-}"
+# endpoint_targets service — one "label<TAB>tier<TAB>url<TAB>warn_only" line per
+# configured URL (required labels first, then warn-only). Shared by the text
+# and JSON checks.
+endpoint_targets() {
+  local service="$1" warn_only label tier url endpoints
+  for warn_only in false true; do
+    if [[ $warn_only == true ]]; then
+      endpoints="${SERVICE_ENDPOINTS_WARN[$service]:-}"
     else
-      url="${HEALTH_URLS[$key]:-}"
+      endpoints="${SERVICE_ENDPOINTS[$service]:-}"
     fi
-
-    [[ -z "$url" ]] && continue
-    check_url "$url" "$tier" "$warn_only" || (( failed++ ))
+    for label in $endpoints; do
+      for tier in "${TIERS[@]}"; do
+        if [[ $warn_only == true ]]; then
+          url="${HEALTH_URLS_WARN["${label}:${tier}"]:-}"
+        else
+          url="${HEALTH_URLS["${label}:${tier}"]:-}"
+        fi
+        [[ -z "$url" ]] && continue
+        printf '%s\t%s\t%s\t%s\n' "$label" "$tier" "$url" "$warn_only"
+      done
+    done
   done
-
-  return "$failed"
 }
 
 # ── Data-driven web UI checks (service-scoped) ───────────────────────────────
 check_web_ui() {
   local service="$1"
-  local failed=0
+  local failed=0 label tier url warn_only prev=""
 
-  local endpoints="${SERVICE_ENDPOINTS[$service]:-}"
-  local endpoints_warn="${SERVICE_ENDPOINTS_WARN[$service]:-}"
-
-  if [[ -z "$endpoints" && -z "$endpoints_warn" ]]; then
+  if [[ -z "${SERVICE_ENDPOINTS[$service]:-}" && -z "${SERVICE_ENDPOINTS_WARN[$service]:-}" ]]; then
     echo "  No web endpoints for ${service}."
     return 0
   fi
 
   echo "  Checking web endpoints for ${service}..."
 
-  # Check required endpoints
-  for label in $endpoints; do
-    echo "    ${label}:"
-    check_endpoint "$label" false || (( failed++ ))
-  done
-
-  # Check warn-only endpoints
-  for label in $endpoints_warn; do
-    echo "    ${label} (warn-only):"
-    check_endpoint "$label" true
-  done
+  while IFS=$'\t' read -r label tier url warn_only; do
+    if [[ "$prev" != "$label:$warn_only" ]]; then
+      prev="$label:$warn_only"
+      if $warn_only; then echo "    ${label} (warn-only):"; else echo "    ${label}:"; fi
+    fi
+    check_url "$url" "$tier" "$warn_only" || (( failed++ ))
+  done < <(endpoint_targets "$service")
 
   return "$failed"
+}
+
+# endpoints_json service — JSON array of endpoint results; returns 1 if any fail.
+endpoints_json() {
+  local service="$1" label tier url warn_only json
+  local rows=()
+  while IFS=$'\t' read -r label tier url warn_only; do
+    probe_url "$url" "$warn_only"
+    rows+=("$(jq -nc --arg lbl "$label" --arg tier "$tier" --arg url "$url" \
+      --arg code "$URL_CODE" --arg result "$URL_RESULT" --argjson warn "$warn_only" \
+      '{"label": $lbl, tier: $tier, url: $url, http_code: ($code | tonumber),
+        result: $result, warn_only: $warn}')")
+  done < <(endpoint_targets "$service")
+  if (( ${#rows[@]} )); then
+    json=$(printf '%s\n' "${rows[@]}" | jq -sc .)
+  else
+    json='[]'
+  fi
+  echo "$json"
+  jq -e 'all(.[]; .result != "fail")' <<< "$json" > /dev/null
+}
+
+# service_health_json service compose_args — one service's container and
+# endpoint results; returns 1 when the text health check would fail.
+service_health_json() {
+  local service="$1" compose_args="$2" ok=true containers endpoints
+  containers=$(containers_json "$compose_args" "$HC_TIMEOUT") || ok=false
+  endpoints=$(endpoints_json "$service") || ok=false
+  jq -nc --arg service "$service" --argjson containers "$containers" \
+    --argjson endpoints "$endpoints" --argjson ok "$ok" \
+    '{service: $service, ok: $ok, containers: $containers, endpoints: $endpoints}'
+  $ok
 }

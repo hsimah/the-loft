@@ -9,7 +9,6 @@ Start with the [fleet overview](../README.md). Exact images, ports and mounts li
 - [fjord](hosts/fjord.md) — Bluetooth Snapcast client
 - [calavera](hosts/calavera.md) — Downstairs audio and touch dashboard
 - [woodstock](hosts/woodstock.md) — Upstairs audio and touch dashboard
-- [lady-grey](hosts/lady-grey.md) — Home Assistant wall tablet (niri)
 - [helarctos](hosts/helarctos.md) — CI runner and GPU inference
 
 ## Services
@@ -37,6 +36,6 @@ Start with the [fleet overview](../README.md). Exact images, ports and mounts li
 - [Upgrades and backups](operations/upgrades.md)
 - [Off-site backups](operations/backups.md) — restic to Google Drive; built, shelved
 - [loft-ctl](scripts/loft-ctl.md) and [loft-ctl setup](scripts/setup.md), [health helpers](scripts/common-sh.md)
-- [Release puller](scripts/deploy-pull.md), [GitHub App tokens](scripts/github-app-token.md), [image update check](scripts/image-updates.md), [media inventory](scripts/media-inventory.md), [oversized movies](scripts/radarr-oversized.md)
+- [Release puller](scripts/deploy-pull.md), [GitHub App tokens](scripts/github-app-token.md), [image update check](scripts/image-updates.md), [media inventory](scripts/media-inventory.md), [oversized movies](scripts/radarr-oversized.md), [media hardlinks](scripts/media-hardlink.md)
 - [Open work](../plans/maintenance.md)
 - [Automation plans](automation/README.md) — household AI services: plans and open work

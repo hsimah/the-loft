@@ -16,7 +16,7 @@ Only **Transmission and slskd** use `network_mode: service:vpn`. Everything else
 | slskd | `/downloads/complete/lidarr` | `/downloads/incomplete/slskd` | Compose env; keep `directories` out of `slskd.yml`, which would override it |
 | LazyLibrarian (via Transmission) | `/downloads/complete/audiobooks` | Transmission's | LazyLibrarian config |
 
-**Imports are copies, not hardlinks**: separate container mounts break hardlinks even on one XFS volume ([Servarr guide](https://github.com/Servarr/Wiki/blob/master/docker-guide.md)). Torrent retention is manual; [media-inventory.sh](../scripts/media-inventory.md) maps copies, shared inodes and oversized movies; [radarr-oversized.sh](../scripts/radarr-oversized.md) removes movies over 20 GB for a smaller grab.
+**Imports are copies, not hardlinks**: separate container mounts break hardlinks even on one XFS volume ([Servarr guide](https://github.com/Servarr/Wiki/blob/master/docker-guide.md)). Torrent retention is manual; [media-inventory.sh](../scripts/media-inventory.md) maps copies, shared inodes and oversized movies; [radarr-oversized.sh](../scripts/radarr-oversized.md) removes movies over 20 GB for a smaller grab; [media-hardlink.sh](../scripts/media-hardlink.md) relinks existing copies.
 
 ## VPN
 

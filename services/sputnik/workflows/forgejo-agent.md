@@ -6,7 +6,7 @@ n8n workflows that run Claude Code on Forgejo issues and pull requests, driven b
 |---|---|---|---|---|
 | [coding](forgejo-agent-coding.json) | `forgejo-issue-label` | `agent:ready` on an open issue | `implement` on `claude/issue-<n>` | Opens a PR labelled `agent:review` and links it on the issue; on failure, comments and labels the issue `agent:needs-human` |
 | [review](forgejo-agent-review.json) | `forgejo-pull-request-label` | `agent:review` on an open PR from a `claude/` branch in the same repository | [CI gate](#ci-gate), then `review` (read-only) | Posts the review; `agent:human` and a review request to you on approve, `agent:changes` on changes, `agent:needs-human` on a bad verdict or after 3 rounds |
-| [rework](forgejo-agent-rework.json) | `forgejo-pull-request-rework` | `agent:changes` on an open PR from a `claude/` branch in the same repository, with a `rodnik` review (Claude or CI) or your comments to act on | `rework` on the PR's branch | Comments the pushed commit and relabels `agent:review`; otherwise `agent:needs-human` |
+| [rework](forgejo-agent-rework.json) | `forgejo-pull-request-rework` | `agent:changes` on an open PR from a `claude/` branch in the same repository, with a `rodnik` review (Claude or CI) or your comments to act on | `rework` on the PR's branch, after merging the default branch in ([conflicts](#conflicts)) | Comments the pushed commit and relabels `agent:review`; also `agent:review` when Claude finds nothing to change (a clean merge is still pushed); otherwise `agent:needs-human` |
 | [ci](forgejo-agent-ci.json) | `forgejo-action-run` | A finished Actions run on the head commit of a PR at `agent:ci` | nothing | Relabels `agent:review` once a status failed or none is pending |
 
 `agent:working` (issue and rework) and `agent:reviewing` (review) mark a run in progress, and a second event while one is on is ignored. `agent:ci` marks a PR waiting for CI.
@@ -22,11 +22,22 @@ Claude cannot run tests in its sandbox; the repository's Forgejo Actions do. Bef
 
 A PR stays at `agent:ci` while the runner is down or a job never finishes. Remove `agent:ci` and add `agent:review` to retry.
 
+A flaky failure goes to rework like any other. Re-run CI; once it passes, rework finds nothing to change and returns the PR to review.
+
+## Conflicts
+
+Another PR landing never blocks a branch. Review ignores whether the PR is mergeable; each rework first merges the default branch into the agent branch on the host:
+
+- **Clean:** a merge commit, then Claude's change on top.
+- **Conflicted:** the markers stay in the working tree and the prompt starts with the conflicted files. Claude resolves them alongside the review feedback, and the host commits one merge commit. If a marker remains, nothing is pushed and the PR goes to `agent:needs-human` (`unresolved-conflicts`).
+
+A merge is not a review round. An approved PR that conflicts later: add `agent:changes`; rework resolves it.
+
 ## Gates
 
 - `agent:ready` counts only from `hsimah` on an issue `hsimah` wrote; the timeline is rechecked, so the payload alone cannot trigger a run.
 - `agent:review` and `agent:changes` count from `hsimah` or `rodnik`, so the loop runs implement → review → rework → review without you until approve or the round limit.
-- Issue text reaches Claude only from issues `hsimah` wrote; PR comments only from `hsimah`. Owner and runner logins and the API base URL are constants in each workflow's first Code node.
+- Issue text reaches Claude only from issues `hsimah` wrote. Issue comments from `hsimah` and `rodnik` go with it (coding: the issue; rework: the PR's linked issue), so answering an `agent:needs-human` question in a comment and re-adding `agent:ready` retries with the answer. PR comments reach rework only from `hsimah`. Owner and runner logins and the API base URL are constants in each workflow's first Code node.
 
 ## Setup
 

@@ -62,6 +62,8 @@ health_view() {
   local picked=() sudo_cmd=() out rc rows row svc
   mapfile -t picked < <(gum choose --no-limit --header "Services (none selected = all)" "${SERVICES[@]}")
   (( EUID == 0 )) || sudo_cmd=(sudo)
+  # Prompt for the password before the spinner takes over the TTY; also primes view_logs.
+  (( EUID == 0 )) || sudo -v || return 0
   out="$(mktemp)"
   gum spin --title "Waiting for containers and endpoints..." -- \
     bash -c '"${@:2}" > "$1"' _ "$out" "${sudo_cmd[@]}" "${REPO_DIR}/loft-ctl" health --json "${picked[@]}"

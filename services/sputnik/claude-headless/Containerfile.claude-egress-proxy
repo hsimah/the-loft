@@ -1,6 +1,11 @@
-FROM docker.io/library/alpine:3.20
+# Debian, not Alpine: musl drops the whole lookup when the LAN resolver errors
+# on the AAAA query for a bare LAN name, so tinyproxy could not resolve
+# helarctos. glibc keeps the A record.
+FROM docker.io/library/debian:trixie-slim
 
-RUN apk add --no-cache tinyproxy
+RUN apt-get update \
+ && apt-get install --yes --no-install-recommends tinyproxy \
+ && rm -rf /var/lib/apt/lists/*
 
 COPY tinyproxy.conf /etc/tinyproxy/tinyproxy.conf
 COPY tinyproxy-allowed-hosts /etc/tinyproxy/allowed-hosts

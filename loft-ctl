@@ -43,7 +43,7 @@ usage() {
   echo "  stop    <service ...| --all>   Stop containers"
   echo "  restart <service ...| --all>   Stop, then start containers"
   echo "  rebuild <service ...| --all>   Full rebuild (pull + build, then down + up, fresh mounts)"
-  echo "  health  [service ...]          Run health checks (defaults to --all; --json for data)"
+  echo "  health  [--json] [service ...] Run health checks (defaults to --all)"
   echo "  status  [--json] [service ...] Container snapshot, no waiting (defaults to --all)"
   echo "  update  <service ...| --all>   Pull config, rebuild, health check"
   echo "  setup                          Provision this host (elevates with sudo)"
@@ -182,11 +182,11 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-
 if $JSON && [[ "$COMMAND" != health && "$COMMAND" != status ]]; then
   error "--json applies only to status and health"
   exit 1
 fi
+
 # ─── Validate targets ────────────────────────────────────────────────────────
 # health and status default to all services
 if [[ ( "$COMMAND" == "health" || "$COMMAND" == "status" ) && ${#TARGETS[@]} -eq 0 ]]; then
@@ -349,7 +349,7 @@ case "$COMMAND" in
       for svc in "${TARGETS[@]}"; do
         if ! args=$(compose_args_for "$svc" 2>/dev/null); then
           overall=$((overall + 1))
-          docs+=("$(jq -nc --arg s "$svc" '{service: $s, ok: false, error: "no compose file"}')")
+          docs+=("$(jq -nc --arg s "$svc" '{service: $s, ok: false, error: "no compose file", containers: [], endpoints: []}')")
           continue
         fi
         docs+=("$(service_health_json "$svc" "$args" || true)")

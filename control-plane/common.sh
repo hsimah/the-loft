@@ -175,63 +175,11 @@ check_url() {
   return 0
 }
 
-# Check all tiers for a single endpoint label
-check_endpoint() {
-  local label="$1"
-  local warn_only="${2:-false}"
-  local failed=0
-
-  for tier in "${TIERS[@]}"; do
-    local key="${label}:${tier}"
-    local url=""
-
-    if $warn_only; then
-      url="${HEALTH_URLS_WARN[$key]:-}"
-    else
-      url="${HEALTH_URLS[$key]:-}"
-    fi
-
-    [[ -z "$url" ]] && continue
-    check_url "$url" "$tier" "$warn_only" || (( failed++ ))
-  done
-
-  return "$failed"
-}
-
-# ── Data-driven web UI checks (service-scoped) ───────────────────────────────
-check_web_ui() {
-  local service="$1"
-  local failed=0
-
-  local endpoints="${SERVICE_ENDPOINTS[$service]:-}"
-  local endpoints_warn="${SERVICE_ENDPOINTS_WARN[$service]:-}"
-
-  if [[ -z "$endpoints" && -z "$endpoints_warn" ]]; then
-    echo "  No web endpoints for ${service}."
-    return 0
-  fi
-
-  echo "  Checking web endpoints for ${service}..."
-
-  # Check required endpoints
-  for label in $endpoints; do
-    echo "    ${label}:"
-    check_endpoint "$label" false || (( failed++ ))
-  done
-
-  # Check warn-only endpoints
-  for label in $endpoints_warn; do
-    echo "    ${label} (warn-only):"
-    check_endpoint "$label" true
-  done
-
-  return "$failed"
-}
-
-# endpoints_json service — JSON array of endpoint results; returns 1 if any fail.
-endpoints_json() {
-  local service="$1" label tier url warn_only endpoints json
-  local rows=()
+# endpoint_targets service — one "label<TAB>tier<TAB>url<TAB>warn_only" line per
+# configured URL (required labels first, then warn-only). Shared by the text
+# and JSON checks.
+endpoint_targets() {
+  local service="$1" warn_only label tier url endpoints
   for warn_only in false true; do
     if [[ $warn_only == true ]]; then
       endpoints="${SERVICE_ENDPOINTS_WARN[$service]:-}"
@@ -246,14 +194,46 @@ endpoints_json() {
           url="${HEALTH_URLS["${label}:${tier}"]:-}"
         fi
         [[ -z "$url" ]] && continue
-        probe_url "$url" "$warn_only"
-        rows+=("$(jq -nc --arg lbl "$label" --arg tier "$tier" --arg url "$url" \
-          --arg code "$URL_CODE" --arg result "$URL_RESULT" --argjson warn "$warn_only" \
-          '{"label": $lbl, tier: $tier, url: $url, http_code: ($code | tonumber),
-            result: $result, warn_only: $warn}')")
+        printf '%s\t%s\t%s\t%s\n' "$label" "$tier" "$url" "$warn_only"
       done
     done
   done
+}
+
+# ── Data-driven web UI checks (service-scoped) ───────────────────────────────
+check_web_ui() {
+  local service="$1"
+  local failed=0 label tier url warn_only prev=""
+
+  if [[ -z "${SERVICE_ENDPOINTS[$service]:-}" && -z "${SERVICE_ENDPOINTS_WARN[$service]:-}" ]]; then
+    echo "  No web endpoints for ${service}."
+    return 0
+  fi
+
+  echo "  Checking web endpoints for ${service}..."
+
+  while IFS=$'\t' read -r label tier url warn_only; do
+    if [[ "$prev" != "$label:$warn_only" ]]; then
+      prev="$label:$warn_only"
+      if $warn_only; then echo "    ${label} (warn-only):"; else echo "    ${label}:"; fi
+    fi
+    check_url "$url" "$tier" "$warn_only" || (( failed++ ))
+  done < <(endpoint_targets "$service")
+
+  return "$failed"
+}
+
+# endpoints_json service — JSON array of endpoint results; returns 1 if any fail.
+endpoints_json() {
+  local service="$1" label tier url warn_only json
+  local rows=()
+  while IFS=$'\t' read -r label tier url warn_only; do
+    probe_url "$url" "$warn_only"
+    rows+=("$(jq -nc --arg lbl "$label" --arg tier "$tier" --arg url "$url" \
+      --arg code "$URL_CODE" --arg result "$URL_RESULT" --argjson warn "$warn_only" \
+      '{"label": $lbl, tier: $tier, url: $url, http_code: ($code | tonumber),
+        result: $result, warn_only: $warn}')")
+  done < <(endpoint_targets "$service")
   if (( ${#rows[@]} )); then
     json=$(printf '%s\n' "${rows[@]}" | jq -sc .)
   else

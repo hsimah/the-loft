@@ -14,7 +14,7 @@
 | `probe_url url [warn_only]` | Sets `URL_CODE`/`URL_RESULT`; shared by `check_url` and the JSON endpoint results |
 | `service_health_json service args` | Container + endpoint JSON for one service |
 | `check_url url tier [warn_only]` | 5 s `curl -k`; 5xx and transport failure fail (warn with `warn_only`), other statuses pass |
-| `check_endpoint label [warn_only]` | Runs a label's local/lan/ssl URLs |
+| `endpoint_targets service` | Lists `label tier url warn_only` rows; shared by text and JSON checks |
 | `check_web_ui service` | Runs the service's labels from host.conf |
 
 URL checks test that the app answers: 401/403/404 pass, 5xx fails (behind Caddy a 502 means the app is down), and certificates are not verified. Inactive profiles are skipped.
@@ -32,4 +32,4 @@ C = {ok, containers: [{service, name, state, health|null, ok}], missing: [servic
 E = {label, tier, url, http_code, result: "ok"|"warn"|"fail", warn_only}
 ```
 
-`containers` lists only active (profile-enabled) services; `missing` is expected services with no container. `health` is null without a Docker healthcheck. `http_code` 0 means no response. `result` `warn` is a warn-only endpoint that would otherwise fail and does not affect `ok`. `status` takes one snapshot; `health` waits like text mode. `error` appears (with `ok` false) when active services can't be resolved, or as `"no compose file"` for a service lacking one.
+`containers` lists only active (profile-enabled) services; `missing` is expected services with no container. `health` is null without a Docker healthcheck. `http_code` 0 means no response. `result` `warn` is a warn-only endpoint that would otherwise fail and does not affect `ok`. `status` takes one snapshot; `health` waits like text mode. `error` appears (with `ok` false) when active services can't be resolved, or as `"no compose file"` (with empty `containers`/`endpoints`) for a service lacking one.

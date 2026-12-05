@@ -331,7 +331,7 @@
           "__rl": true,
           "value": "",
           "mode": "list",
-          "cachedResultName": "Forgejo agent: Implement"
+          "cachedResultName": "Forgejo agent: Do some implementing"
         },
         "mode": "each",
         "options": {

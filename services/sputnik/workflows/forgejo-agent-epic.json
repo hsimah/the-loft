@@ -1,5 +1,5 @@
 {
-  "name": "Forgejo agent: Run an epic",
+  "name": "Forgejo agent: Do some scheduling",
   "nodes": [
     {
       "parameters": {

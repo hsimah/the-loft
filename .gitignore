@@ -12,3 +12,6 @@ services/houstn/homepage-config/*
 !services/houstn/homepage-config/services.yaml
 !services/houstn/homepage-config/settings.yaml
 !services/houstn/homepage-config/widgets.yaml
+
+# loft-tui build output
+control-plane/loft-tui/target/

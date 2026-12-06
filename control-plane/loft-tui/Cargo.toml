@@ -1,0 +1,18 @@
+[package]
+name = "loft-tui"
+version = "0.1.0"
+description = "Terminal front end for loft-ctl"
+publish = false
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+ratatui = "0.30.2"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+# Static musl binaries for the fleet (x86_64, aarch64); see .forgejo/workflows.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

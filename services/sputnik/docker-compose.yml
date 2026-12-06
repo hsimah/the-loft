@@ -25,6 +25,7 @@ services:
       - LLAMA_SWAP_API_KEY=${LLAMA_SWAP_API_KEY}
     volumes:
       - ./llama-swap.yaml:/app/config.yaml:ro
+      - ./chat-templates:/app/chat-templates:ro
       - /den/sputnik/models:/models:ro
     ports:
       - "8080:8080"

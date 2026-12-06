@@ -38,6 +38,7 @@ The `gpu` profile runs llama-swap on [helarctos](../hosts/helarctos.md). It star
 | Qwen3.5-122B-A10B (UD-Q4_K_XL) | 36 s | 23 tok/s |
 
 - Models: [llama-swap.yaml](../../services/sputnik/llama-swap.yaml). llama-swap watches it, but the file is a single bind mount: after a `git pull`, recreate the container (`sudo docker compose -f services/sputnik/docker-compose.yml up -d --force-recreate llama-swap`).
+- Chat templates: [chat-templates/](../../services/sputnik/chat-templates) (`/app/chat-templates`), read when a model starts. `qwen3.5-122b.jinja` is the GGUF's embedded template with one change: a system message after the first renders instead of raising, which Claude Code's qwen runs need. Re-extract and re-patch it if the weights are replaced.
 - Weights: `/den/sputnik/models` (`/models` in the container). [fetch-model.sh](../../services/sputnik/fetch-model.sh) downloads them from Hugging Face, resumably and SHA-256 checked; rerun it after an interruption. Run it as adminhabl in tmux:
 
   ```bash

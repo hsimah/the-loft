@@ -69,10 +69,14 @@ models:
     ttl: 0
 
   # 10B active, ~71 GiB at UD-Q4_K_XL. Slower; quality ceiling.
+  # The GGUF's own template (Unsloth's) with one change: a system message after
+  # the first renders as a system turn instead of raising. Claude Code (the
+  # coding agent's qwen runs) sends its environment block that way.
   "qwen3.5-122b":
     cmd: >
       ${server}
       --model /models/qwen3.5-122b-a10b/Qwen3.5-122B-A10B-UD-Q4_K_XL-00001-of-00003.gguf
+      --chat-template-file /app/chat-templates/qwen3.5-122b.jinja
     ttl: 0
 
   # 3B active, ~22 GiB at UD-Q4_K_XL. Apache 2.0. Household text model:

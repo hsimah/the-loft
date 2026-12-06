@@ -10,6 +10,7 @@ anyhow = "1.0.105"
 ratatui = "0.30.2"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+signal-hook = "0.3.18"
 
 # Static musl binaries for the fleet (x86_64, aarch64); see .forgejo/workflows.
 [profile.release]

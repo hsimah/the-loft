@@ -30,7 +30,7 @@ is needed, provide the specific operator check rather than assuming remote acces
 - Update the canonical affected documentation when behavior changes. Review README for changes to fleet membership, service purpose or entry-point instructions. Link to config for exact tags, ports and paths instead of copying tables across pages.
 - Keep docs short and current-state. Do not record rollout narratives, validation logs, superseded approaches or why something changed unless it prevents a repeat mistake; git history holds the rest. Open work goes in [plans/maintenance.md](plans/maintenance.md); delete it when done.
 - Repository configuration does not prove live deployment; label unverified state briefly.
-- Write scripts and tests in bash (with jq, curl and coreutils), not Python; the owner reviews everything and does not read Python.
+- Write scripts and tests in bash (with jq, curl and coreutils), not Python; the owner reviews everything and does not read Python. The exception is the Rust TUI in `control-plane/loft-tui/`: it renders and calls `loft-ctl` for every action, so fleet logic stays in bash.
 
 ## Names
 

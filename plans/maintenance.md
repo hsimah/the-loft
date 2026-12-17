@@ -4,7 +4,6 @@ Items needing live evidence or a decision. None of these are done unless stated.
 
 | Area | Work |
 |---|---|
-| space-needle | Retire Ubuntu after the Debian soak: `ubuntu-lv` (with its hidden pre-move copies of `/home`, `/opt`, `/srv`), the old `/boot` partition `nvme0n1p2`, `EFI/ubuntu` and boot entry `0000`. Forgejo #165 |
 | Backups | No backup runs off-host. Plan space-needle and helarctos as a whole, with every service's configuration and `.env`. The Mercurius and Forgejo Drive job is built and tested but shelved 2026-10-26 ([runbook](../docs/operations/backups.md)). Needing encrypted off-host copies and a tested restore: Clog SQLite, Pawst content/state, Viking `/etc/loft` secrets, service `.env` files, and every other space-needle service |
 | Viking | Enable the memory cgroup (Fjord too): the firmware adds `cgroup_disable=memory` (not in `cmdline.txt`), so Compose memory limits are not enforced. Back up `/boot/firmware/cmdline.txt`, append `cgroup_enable=memory` to its single line, reboot, recheck `/proc/cmdline`. Until then Snoot logs `bad memory stats` for every container. Enroll a second admin. Verify Cloudflare edge HTTPS redirect and IPv6 denial probes |
 | Clog | Scheduled backups; capacity measurement on the Pi; account reset/recovery in the app |

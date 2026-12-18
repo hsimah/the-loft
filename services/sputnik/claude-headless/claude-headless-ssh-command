@@ -4,8 +4,8 @@
 #   rework    <owner/repository> <agent-branch> <base64-prompt> [<base>]   existing branch, merge the base in, commit, push
 #   review    <owner/repository> <agent-branch> <base64-prompt> [<base>]   existing branch, read-only, nothing pushed
 #
-# <agent-branch> is claude/<name> (Claude) or qwen/<name> (the local model for
-# implement and rework; review is always Claude).
+# <agent-branch> is claude/<name> (Claude, through Claude Code) or qwen/<name>
+# (the local model through pi, for implement and rework; review is always Claude).
 # <base> is the PR's base: the default branch (also when omitted) or another
 # agent branch, such as an epic's claude/epic-<n>.
 #
@@ -24,6 +24,9 @@ readonly mirrors_root="$HOME/mirrors"
 readonly workspaces_root="$HOME/workspaces"
 readonly locks_root="$HOME/locks"
 readonly claude_state_directory="$HOME/claude-state"
+# pi gets its own home, so a local run never sees Claude Code's state.
+readonly pi_state_directory="$HOME/pi-state"
+readonly pi_models_file="$HOME/claude-headless-build/pi-models.json"
 readonly claude_container_image="localhost/claude-headless:latest"
 readonly maximum_run_seconds=1800
 # A local model on helarctos is several times slower than the API.
@@ -33,12 +36,11 @@ readonly commit_author_name="rodnik"
 readonly commit_author_email="rodnik@noreply.kennl.loft.hsimah.com"
 readonly implementation_model="sonnet"
 readonly review_model="opus"
-# qwen/ branches implement and rework with a local model: the same Claude Code
-# sandbox, pointed at llama-swap's Anthropic Messages API on helarctos. Every
-# Claude Code model slot names it, so no request asks llama-swap for another
-# model (which would swap it out). Review is always Claude's.
+# qwen/ branches implement and rework with a local model: pi in the same
+# sandbox, against llama-swap's OpenAI API on helarctos (provider in
+# pi-models.json). Claude Code runs Claude models only. Review is always Claude's.
 readonly local_model="qwen3.5-122b"
-readonly local_model_base_url="http://helarctos:8080"
+readonly local_model_pi_provider="llama-swap"
 
 readonly n8n_working_directory_prefix_pattern='^cd [^;]* ; (.*)$'
 readonly repository_pattern='^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$'
@@ -128,21 +130,22 @@ files_with_conflict_markers() {
 
 run_claude_in_sandbox() {
   local workspace_mount_mode="$1" encoded_prompt="$2"
-  local run_seconds="$maximum_run_seconds" model_arguments=(--env ANTHROPIC_MODEL="$claude_model")
+  local run_seconds="$maximum_run_seconds" harness_arguments=() harness_command_arguments=()
   if [[ "$claude_model" == "$local_model" ]]; then
     run_seconds="$maximum_local_run_seconds"
-    model_arguments+=(
-      --env ANTHROPIC_BASE_URL="$local_model_base_url"
-      --env ANTHROPIC_DEFAULT_OPUS_MODEL="$local_model"
-      --env ANTHROPIC_DEFAULT_SONNET_MODEL="$local_model"
-      --env ANTHROPIC_DEFAULT_HAIKU_MODEL="$local_model"
-      --env ANTHROPIC_SMALL_FAST_MODEL="$local_model"
-      --env CLAUDE_CODE_SUBAGENT_MODEL="$local_model"
-      --env API_TIMEOUT_MS=1800000
-      --secret=llama-swap-api-key,type=env,target=ANTHROPIC_AUTH_TOKEN
+    harness_arguments=(
+      --entrypoint /usr/local/bin/run-pi-in-container
+      --secret=llama-swap-api-key,type=env,target=LLAMA_SWAP_API_KEY
+      --volume "$pi_state_directory:/claude-home"
+      --volume "$pi_models_file:/claude-home/.pi/agent/models.json:ro"
     )
+    harness_command_arguments=("$local_model_pi_provider/$local_model")
   else
-    model_arguments+=(--secret=claude-code-oauth-token,type=env,target=CLAUDE_CODE_OAUTH_TOKEN)
+    harness_arguments=(
+      --env ANTHROPIC_MODEL="$claude_model"
+      --secret=claude-code-oauth-token,type=env,target=CLAUDE_CODE_OAUTH_TOKEN
+      --volume "$claude_state_directory:/claude-home"
+    )
   fi
   { printf '%s' "$sandbox_prompt_preamble"; base64 --decode <<<"$encoded_prompt"; } \
     | podman run --rm --interactive \
@@ -156,11 +159,11 @@ run_claude_in_sandbox() {
         --network=claude-internal \
         --env HTTPS_PROXY=http://claude-egress-proxy:8888 \
         --env HTTP_PROXY=http://claude-egress-proxy:8888 \
-        "${model_arguments[@]}" \
-        --volume "$claude_state_directory:/claude-home" \
+        "${harness_arguments[@]}" \
         --volume "$workspace_directory:/workspace:$workspace_mount_mode" \
         --volume "$workspace_directory/.git:/workspace/.git:ro" \
-        "$claude_container_image"
+        "$claude_container_image" \
+        "${harness_command_arguments[@]}"
 }
 
 claude_run_succeeded() {

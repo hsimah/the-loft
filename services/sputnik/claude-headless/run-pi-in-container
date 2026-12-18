@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Runs inside the container for open models. Prompt arrives on stdin; the model
+# is "$1" (provider/id from ~/.pi/agent/models.json).
+# Prints one JSON object shaped like Claude Code's --output-format json
+# (is_error, result, session_id, workspace_diff), so the host and n8n treat
+# both harnesses alike. /workspace/.git is mounted read-only.
+set -uo pipefail
+
+export GIT_OPTIONAL_LOCKS=0
+
+readonly pi_model="${1:?usage: run-pi-in-container <provider/model>}"
+
+readonly read_only_repository_instructions="The repository's .git directory is mounted read-only. \
+Make your changes by editing files in the working tree. Do not run git commands that write to the \
+repository (add, commit, checkout, stash, reset, config and similar); they will fail. Your changes \
+are collected as a diff after you finish."
+
+pi_event_stream="$(pi --mode json --no-session --offline \
+  --model "$pi_model" \
+  --tools read,bash,edit,write,grep,find,ls \
+  --append-system-prompt "$read_only_repository_instructions")"
+pi_exit_status=$?
+
+workspace_diff="$(collect-workspace-diff)"
+
+# The run failed if pi exited non-zero, produced no assistant message, or its
+# last one ended in error, abort or the token limit.
+jq --slurp --raw-input \
+  --arg workspaceDiff "$workspace_diff" \
+  --argjson exitStatus "$pi_exit_status" '
+  [split("\n")[] | select(length > 0) | (fromjson? // empty)] as $events
+  | ([$events[] | select(.type == "session") | .id] | first) as $sessionId
+  | [$events[] | select(.type == "message_end" and .message.role == "assistant") | .message] as $assistantMessages
+  | ($assistantMessages | last) as $final
+  | ([$final.content[]? | select(.type == "text") | .text] | join("")) as $finalText
+  | ($exitStatus != 0 or $final == null or ($final.stopReason | IN("error", "aborted", "length"))) as $failed
+  | {
+      type: "result",
+      harness: "pi",
+      is_error: $failed,
+      result: (
+        if $final == null then "pi produced no assistant message (exit \($exitStatus))"
+        elif $failed and ($final.errorMessage // "") != "" then $final.errorMessage
+        elif $failed then "pi stopped with \($final.stopReason) (exit \($exitStatus)): \($finalText)"
+        else $finalText end),
+      stop_reason: $final.stopReason,
+      session_id: $sessionId,
+      num_turns: ([$events[] | select(.type == "turn_end")] | length),
+      usage: {
+        input_tokens: ([$assistantMessages[].usage.input // 0] | add // 0),
+        output_tokens: ([$assistantMessages[].usage.output // 0] | add // 0)
+      },
+      workspace_diff: $workspaceDiff
+    }' <<<"$pi_event_stream"
+
+exit "$pi_exit_status"

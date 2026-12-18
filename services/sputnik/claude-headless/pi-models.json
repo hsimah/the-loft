@@ -1,0 +1,23 @@
+{
+  "$schema": "https://pi.dev/schemas/models.schema.json",
+  "providers": {
+    "llama-swap": {
+      "baseUrl": "http://helarctos:8080/v1",
+      "api": "openai-completions",
+      "apiKey": "$LLAMA_SWAP_API_KEY",
+      "compat": {
+        "thinkingFormat": "qwen-chat-template",
+        "supportsDeveloperRole": false,
+        "maxTokensField": "max_tokens"
+      },
+      "models": [
+        {
+          "id": "qwen3.5-122b",
+          "reasoning": true,
+          "contextWindow": 131072,
+          "maxTokens": 32768
+        }
+      ]
+    }
+  }
+}

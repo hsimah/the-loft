@@ -1,18 +1,24 @@
+# Agent sandbox: Claude Code for Claude models, pi for open models on llama-swap.
 FROM docker.io/library/node:22-bookworm-slim
 
 ARG CLAUDE_CODE_VERSION=latest
+ARG PI_VERSION=latest
 
+# pi's grep and find tools need rg and fd (fdfind) on PATH; offline, it will not download them.
 RUN apt-get update \
- && apt-get install --yes --no-install-recommends git ripgrep jq ca-certificates \
+ && apt-get install --yes --no-install-recommends git ripgrep fd-find jq ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+ && npm install --global --ignore-scripts "@earendil-works/pi-coding-agent@${PI_VERSION}" \
  && npm cache clean --force
 
-COPY --chmod=0755 run-claude-in-container /usr/local/bin/run-claude-in-container
+COPY --chmod=0755 collect-workspace-diff run-claude-in-container run-pi-in-container /usr/local/bin/
 
 ENV HOME=/claude-home \
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
-    DISABLE_AUTOUPDATER=1
+    DISABLE_AUTOUPDATER=1 \
+    PI_OFFLINE=1 \
+    PI_SKIP_VERSION_CHECK=1
 
 WORKDIR /workspace
 ENTRYPOINT ["/usr/local/bin/run-claude-in-container"]

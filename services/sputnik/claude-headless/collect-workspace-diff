@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Runs inside the container from /workspace: prints the working tree's changes
+# against HEAD, untracked files included, without writing to the repository.
+set -uo pipefail
+
+export GIT_OPTIONAL_LOCKS=0
+
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
+
+if git rev-parse --verify --quiet HEAD >/dev/null; then
+  git diff --no-ext-diff --no-textconv HEAD
+fi
+
+while IFS= read -r -d '' untracked_file_path; do
+  git diff --no-index --no-ext-diff --no-textconv -- /dev/null "$untracked_file_path" || true
+done < <(git ls-files --others --exclude-standard -z)

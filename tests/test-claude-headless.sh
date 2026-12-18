@@ -192,15 +192,20 @@ fake_claude "printf 'local\n' > \"\$1/qwen.txt\"; echo '$done_json'"
 run_command implement qwen/issue-1
 assert_eq "$(jq -r .outcome <<<"$out")" pushed "qwen implement: pushed"
 assert_eq "$(jq -r .model <<<"$out")" qwen3.5-122b "qwen implement: local model"
-assert_contains "$(cat "$PODMAN_ARGS_LOG")" "ANTHROPIC_BASE_URL=http://helarctos:8080" "qwen: llama-swap URL"
-assert_contains "$(cat "$PODMAN_ARGS_LOG")" "ANTHROPIC_SMALL_FAST_MODEL=qwen3.5-122b" "qwen: small model pinned"
-assert_contains "$(cat "$PODMAN_ARGS_LOG")" "--secret=llama-swap-api-key,type=env,target=ANTHROPIC_AUTH_TOKEN" "qwen: llama-swap key"
+assert_contains "$(cat "$PODMAN_ARGS_LOG")" "/usr/local/bin/run-pi-in-container" "qwen: pi entrypoint"
+assert_eq "$(tail -n 1 "$PODMAN_ARGS_LOG")" "llama-swap/qwen3.5-122b" "qwen: pi model"
+assert_contains "$(cat "$PODMAN_ARGS_LOG")" "--secret=llama-swap-api-key,type=env,target=LLAMA_SWAP_API_KEY" "qwen: llama-swap key"
+assert_contains "$(cat "$PODMAN_ARGS_LOG")" "pi-models.json:/claude-home/.pi/agent/models.json:ro" "qwen: models.json read-only"
+assert_contains "$(cat "$PODMAN_ARGS_LOG")" "/pi-state:/claude-home" "qwen: pi home"
+assert_absent "$(cat "$PODMAN_ARGS_LOG")" "claude-state" "qwen: no Claude Code state"
+assert_absent "$(cat "$PODMAN_ARGS_LOG")" "ANTHROPIC_" "qwen: no Anthropic settings"
 assert_absent "$(cat "$PODMAN_ARGS_LOG")" "claude-code-oauth-token" "qwen: no Claude token"
 assert_contains "$(cat "$PODMAN_ARGS_LOG")" "--timeout=10800" "qwen: longer timeout"
 fake_claude "echo '{\"verdict\": \"approve\"}'"
 run_command review qwen/issue-1
 assert_eq "$(jq -r .model <<<"$out")" opus "qwen review: Claude reviews"
 assert_contains "$(cat "$PODMAN_ARGS_LOG")" "claude-code-oauth-token" "qwen review: Claude token"
+assert_absent "$(cat "$PODMAN_ARGS_LOG")" "run-pi-in-container" "qwen review: Claude Code, not pi"
 run_command implement other/issue-1
 assert_contains "$(jq -r .result <<<"$out")" "branch must look like" "other prefixes refused"
 

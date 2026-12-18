@@ -58,7 +58,7 @@ An epic is an issue labelled `agent:epic`; its sub-issues are the issues that bl
 
 ## Models
 
-`model:claude` and `model:qwen` on an issue choose who implements it; none means Claude. With both, each model implements it on its own branch (`claude/issue-<n>`, `qwen/issue-<n>`) in a separate run, and you get two PRs titled `[claude] …` and `[qwen] …`, each `Closes #<n>`: merge one and close the other. Rework of a `qwen/` PR also runs Qwen; review is always Opus. An epic sub-issue gets one model: Claude if both are set. Models, timeouts and llama-swap settings are in the [forced command](../claude-headless/claude-headless-ssh-command).
+`model:claude` and `model:qwen` on an issue choose who implements it; none means Claude. With both, each model implements it on its own branch (`claude/issue-<n>`, `qwen/issue-<n>`) in a separate run, and you get two PRs titled `[claude] …` and `[qwen] …`, each `Closes #<n>`: merge one and close the other. Rework of a `qwen/` PR also runs Qwen, under pi; review is always Opus, under Claude Code. An epic sub-issue gets one model: Claude if both are set. Models and timeouts are in the [forced command](../claude-headless/claude-headless-ssh-command); pi's llama-swap provider is in [pi-models.json](../claude-headless/pi-models.json).
 
 ## Gates
 

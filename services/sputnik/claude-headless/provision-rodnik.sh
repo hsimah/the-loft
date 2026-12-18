@@ -41,6 +41,9 @@ install --directory --owner="$runner_user" --group="$runner_user" --mode=0700 \
   "$runner_home/bin" \
   "$runner_home/workspaces" \
   "$runner_home/claude-state" \
+  "$runner_home/pi-state" \
+  "$runner_home/pi-state/.pi" \
+  "$runner_home/pi-state/.pi/agent" \
   "$runner_build_directory" \
   "$runner_home/.config" \
   "$runner_home/.config/containers" \
@@ -52,6 +55,9 @@ install --owner="$runner_user" --group="$runner_user" --mode=0755 \
 install --owner="$runner_user" --group="$runner_user" --mode=0644 \
   "$source_directory/Containerfile.claude-headless" \
   "$source_directory/run-claude-in-container" \
+  "$source_directory/run-pi-in-container" \
+  "$source_directory/collect-workspace-diff" \
+  "$source_directory/pi-models.json" \
   "$source_directory/Containerfile.claude-egress-proxy" \
   "$source_directory/tinyproxy.conf" \
   "$source_directory/tinyproxy-allowed-hosts" \
@@ -80,7 +86,7 @@ cat <<NEXT_STEPS
 Provisioned $runner_user. Remaining manual steps:
   1. Store the subscription token as a Podman secret:
        sudo machinectl shell $runner_user@ /bin/bash -c 'read -rs token && printf %s "\$token" | podman secret create claude-code-oauth-token -'
-  1b. For qwen/ branches (local model), store llama-swap's LLAMA_SWAP_API_KEY the same way:
+  1b. For qwen/ branches (local model through pi), store llama-swap's LLAMA_SWAP_API_KEY the same way:
        sudo machinectl shell $runner_user@ /bin/bash -c 'read -rs key && printf %s "\$key" | podman secret create llama-swap-api-key -'
   2. Give $runner_user a key for Forgejo: ssh-keygen -t ed25519 as $runner_user, add the public
      key to its Forgejo account, and add a "Host kennl" block to $runner_home/.ssh/config

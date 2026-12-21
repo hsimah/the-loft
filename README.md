@@ -17,6 +17,7 @@ Fleet configuration for The Loft: shared service definitions, per-host configura
 
 | Service | Host | Purpose |
 |---------|------|---------|
+| [artechive](docs/services/artechive.md) | space-needle | Artefact archive for agent-made pages and documents; containers come from its own repository |
 | [capcom](docs/services/capcom.md) | space-needle | Home Assistant |
 | [clog](docs/services/clog.md) | viking | Inventory app — Nginx, PHP-FPM, SQLite |
 | [houstn](docs/services/houstn.md) | all (hub on space-needle) | Observability — Beszel, Uptime Kuma, Homepage, Glances |

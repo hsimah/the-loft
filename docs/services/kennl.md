@@ -49,7 +49,13 @@ Compose checks every variable in the file on both hosts, so each `.env` keeps al
    sudo docker compose -f services/kennl/docker-compose.yml up -d --no-deps --force-recreate runner
    ```
 
-5. Migrate a repository from GitHub (New Migration → GitHub, not a mirror, so issues come too). Turn off Actions (Settings → Units → Overview) until its workflows are ported; Forgejo otherwise runs `.github/workflows`, recursively, so any `.yml` in a subfolder there is parsed as a workflow too. Jobs have no Docker, so steps that run `docker compose` fail. At cutover, add a push mirror back to GitHub under Settings → Repository → Mirror settings. Push mirrors copy git refs only. Releases need their own upload step for Viking.
+5. Migrate a repository from GitHub (New Migration → GitHub, not a mirror, so issues come too). Turn off Actions (Settings → Units → Overview) until its workflows are ported; Forgejo otherwise runs `.github/workflows`, recursively, so any `.yml` in a subfolder there is parsed as a workflow too. Jobs have no Docker, so steps that run `docker compose` fail. At cutover, create the empty GitHub repository and add any push mirror to it, then run the mirror script below. Push mirrors copy git refs only. Releases need their own upload step for Viking.
+
+## GitHub mirrors
+
+Each GitHub push mirror pushes over SSH (`git@github.com:…`) when commits land, with a per-mirror Ed25519 key that Forgejo generates and GitHub holds as a write deploy key. Forgejo cannot convert a mirror to SSH, so [kennl-github-mirrors.sh](../../control-plane/scripts/kennl-github-mirrors.sh) replaces each one and deletes the old mirror only after the new one pushes. Run it from a workstation with `gh` signed in: `--dry-run --all`, then `--all`. It is idempotent.
+
+Forgejo runs as uid 1003, which the image does not define, and `ssh` refuses to run without a passwd entry, so Compose mounts [passwd](../../services/kennl/passwd) over the image's. Forgejo accepts GitHub's host key on first use. Push mirrors force-push. A GitHub branch protection or ruleset that blocks force pushes or deploy keys makes the mirror fail; the error shows in Mirror settings.
 
 ## Upgrades
 

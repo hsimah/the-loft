@@ -4,7 +4,7 @@ Artechive keeps agent-made artefacts (pages, documents, n8n workflows) at `https
 
 This repository owns the [Caddy route](../../services/mushr/Caddyfile) (LAN and Tailscale only; never on the tunnel), the health checks and this page. Artechive's [deploy guide](https://kennl.loft.hsimah.com/hsimah-services/artechive/src/branch/main/docs/deploy.md) is authoritative for setup and covers connecting agents: each person makes their own Forgejo token with only `read:user`.
 
-Live on space-needle at v0.1.2 since 2026-12-20.
+Live on space-needle since 2026-12-20; `git -C /srv/artechive describe --tags` shows the release.
 
 ## Layout
 
@@ -17,7 +17,7 @@ Live on space-needle at v0.1.2 since 2026-12-20.
   ssh/known_hosts            kennl's host key
 ```
 
-voyagr is not checked out on the host; sync clones it into the `voyagr` volume, which can be rebuilt from git. Secrets: `FORGEJO_BOT_TOKEN` (`diggr`, voyagr only, `repository` read and write) and `REVIEW_API_KEY` (helarctos's `LLAMA_SWAP_API_KEY`) in `deploy/.env`, and the deploy key. Review uses local models only; never add cloud model keys.
+voyagr is not checked out on the host; sync clones it into the `voyagr` volume, which can be rebuilt from git. Secrets: `FORGEJO_BOT_TOKEN` (`diggr`; repository access **All**, only `repository` read and write. A token limited to specific repositories drops the bot's admin access on voyagr and every submission fails. diggr is a collaborator only on voyagr, so it reaches nothing else) and `REVIEW_API_KEY` (helarctos's `LLAMA_SWAP_API_KEY`) in `deploy/.env`, and the deploy key. Review uses local models only; never add cloud model keys.
 
 ## Update and rollback
 

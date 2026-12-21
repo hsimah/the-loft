@@ -28,11 +28,11 @@ Kiosk wallpaper: supply `/home/rodnik/Pictures/wallpaper.webp` by hand; `Mod+Shi
 ## Fresh host
 
 1. Install a minimal OS with user `adminhabl` and key SSH. Pis: Raspberry Pi OS Lite 64-bit. Surfaces: see [Calavera reimage](../hosts/calavera.md#reimage).
-2. Add adminhabl's key to `hsimah/the-loft` on [kennl](../services/kennl.md), add a `~/.ssh/config` block for `kennl.loft.hsimah.com` (`Port 2222`, `User git`, `IdentityFile`, `IdentitiesOnly yes`; without it ssh offers no key), then clone:
+2. Add adminhabl's public key to the `hsimah` account on [kennl](../services/kennl.md), named after the host. Add a `Host kennl` block to `~/.ssh/config` (`HostName kennl.loft.hsimah.com`, `Port 2222`, `User git`, `IdentityFile`, `IdentitiesOnly yes`); without it ssh reaches the host's own sshd on 22. Check with `ssh -T kennl`, then clone:
 
    ```bash
    sudo install -d -o adminhabl -g adminhabl /srv/the-loft
-   git clone ssh://git@kennl.loft.hsimah.com:2222/hsimah/the-loft.git /srv/the-loft
+   git clone kennl:hsimah/the-loft.git /srv/the-loft
    ```
 
    Viking cannot reach kennl; it clones the GitHub mirror `git@github.com:hsimah/the-loft.git` instead.

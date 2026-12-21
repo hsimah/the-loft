@@ -13,6 +13,7 @@ Start with the [fleet overview](../README.md). Exact images, ports and mounts li
 
 ## Services
 
+- [Artechive](services/artechive.md) — artefact archive, deployed from its own repository
 - [Capcom](services/capcom.md) — Home Assistant
 - [Clog](services/clog.md) — inventory app on Viking
 - [Houstn](services/houstn.md) — dashboards and Glances

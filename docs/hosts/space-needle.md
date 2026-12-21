@@ -1,6 +1,6 @@
 # space-needle
 
-Minisforum MS-01, x86_64, Debian 13 (trixie), wired LAN `192.168.86.28` (DHCP reservation; systemd-networkd matches `enp88s0` by MAC with `ClientIdentifier=mac`). SSH on 22. Secure Boot on (signed shim and GRUB; debconf `grub2/force_efi_extra_removable` also installs them to the fallback path `EFI/BOOT`). Primary server. [host.conf](../../hosts/space-needle/host.conf) owns services, storage directories and health URLs. Runs Howlr `server`, Houstn `hub,metrics`, Sputnik `chat,agent`, Mushr, Pawpcorn, Stellarr, Hubbl, Kennl `forge`, Mercurius and Snoot. Its [bootstrap](../../hosts/space-needle/bootstrap) installs the firewall that limits Mercurius's one route out ([model egress](../services/mercurius.md#model-egress)).
+Minisforum MS-01, x86_64, Debian 13 (trixie), wired LAN `192.168.86.28` (DHCP reservation; systemd-networkd matches `enp88s0` by MAC with `ClientIdentifier=mac`). SSH on 22. Secure Boot on (signed shim and GRUB; debconf `grub2/force_efi_extra_removable` also installs them to the fallback path `EFI/BOOT`). Primary server. [host.conf](../../hosts/space-needle/host.conf) owns services, storage directories and health URLs. Runs Howlr `server`, Houstn `hub,metrics`, Sputnik `chat,agent`, Mushr, Pawpcorn, Stellarr, Hubbl, Kennl `forge`, Mercurius and Snoot, plus [Artechive](../services/artechive.md) from its own repository. Its [bootstrap](../../hosts/space-needle/bootstrap) installs the firewall that limits Mercurius's one route out ([model egress](../services/mercurius.md#model-egress)).
 
 ## Storage and networking
 

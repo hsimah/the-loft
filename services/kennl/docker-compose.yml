@@ -53,6 +53,9 @@ services:
     volumes:
       - /opt/kennl/forgejo/data:/var/lib/gitea
       - /etc/localtime:/etc/localtime:ro
+      # The image's git user is uid 1000; ssh (SSH push mirrors) refuses to
+      # run as a uid with no passwd entry. Home stays on the data volume.
+      - ./passwd:/etc/passwd:ro
     # HTTP only through Caddy on loft-proxy (kennl.loft.hsimah.com); SSH for git.
     ports:
       - "2222:2222"

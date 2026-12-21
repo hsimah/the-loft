@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-artechive.sh — artechive.sh against a fixture service repository: prep
-# clones and checks out the pinned tag, seeds deploy/.env once, creates the key,
+# clones and checks out a given tag, seeds deploy/.env once, creates the key,
 # known_hosts and database folder only where missing, reports keys a new tag
 # adds and refuses local changes; status passes, fails and warns from stubbed
 # docker and curl answers.
@@ -40,8 +40,8 @@ EOF
 cat > "$UP/deploy/.env.example" <<EOF
 VOYAGR_REPO=ssh://git@kennl.example:2222/hsimah-services/voyagr.git
 VOYAGR_BRANCH=main
-VOYAGR_DEPLOY_KEY=$WORK/etc/artechive/voyagr_deploy
-VOYAGR_KNOWN_HOSTS=$WORK/etc/artechive/known_hosts
+VOYAGR_DEPLOY_KEY=$WORK/opt/artechive/ssh/voyagr_deploy
+VOYAGR_KNOWN_HOSTS=$WORK/opt/artechive/ssh/known_hosts
 FORGEJO_BOT_TOKEN=
 REVIEW_API_KEY=
 INTAKE_DB_DIR=$WORK/opt/artechive/db
@@ -55,58 +55,55 @@ mock ssh-keyscan 'echo "$*" > "$WORK/keyscan.args"; echo "[kennl.example]:2222 s
 export WORK
 
 DIR="$WORK/srv/artechive"
-CONF="$WORK/host.conf"
-set_tag() { printf 'ARTECHIVE_TAG="%s"\n' "$1" > "$CONF"; }
 
-run() { # subcommand
-  env -u SUDO_USER PATH="$MOCK_BIN:$PATH" ARTECHIVE_HOST_CONF="$CONF" ARTECHIVE_DIR="$DIR" \
-    ARTECHIVE_REPO="$UP" ARTECHIVE_URL=https://artefacts.test ARTECHIVE_OWNER="$(id -u):$(id -g)" \
+run() { # subcommand [args]
+  env -u SUDO_USER PATH="$MOCK_BIN:$PATH" ARTECHIVE_DIR="$DIR" ARTECHIVE_REPO="$UP" \
+    ARTECHIVE_URL=https://artefacts.test ARTECHIVE_OWNER="$(id -u):$(id -g)" \
     bash "$SCRIPT" "$@" 2>&1
 }
 
 # ── prep ─────────────────────────────────────────────────────────────────────
-set_tag v1
 out="$(run prep)"; status=$?
+assert_fails "$status" "prep without a checkout needs a tag"
+assert_contains "$out" "give the release tag" "the missing tag is named"
+
+out="$(run prep v1)"; status=$?
 assert_eq "$status" 0 "first prep succeeds"
-assert_eq "$(git -C "$DIR" describe --tags)" v1 "first prep checks out the pinned tag"
+assert_eq "$(git -C "$DIR" describe --tags)" v1 "first prep checks out the given tag"
 assert_eq "$(stat -c %a "$DIR/deploy/.env")" 600 "deploy/.env is created mode 600"
 assert_contains "$out" "fill in: FORGEJO_BOT_TOKEN REVIEW_API_KEY" "empty required values are listed"
 assert_absent "$out" "VOYAGR_REPO" "required values that are set are not listed"
-assert_eq "$(stat -c %a "$WORK/etc/artechive")" 700 "the key folder is created mode 700"
-assert_eq "$(stat -c %a "$WORK/etc/artechive/voyagr_deploy")" 600 "the deploy key is mode 600"
-assert_contains "$out" "$(cat "$WORK/etc/artechive/voyagr_deploy.pub")" "a new public key is printed"
+assert_eq "$(stat -c %a "$WORK/opt/artechive")" 755 "the data folder is created mode 755"
+assert_eq "$(stat -c %a "$WORK/opt/artechive/ssh")" 700 "the key folder is created mode 700"
+assert_eq "$(stat -c %a "$WORK/opt/artechive/ssh/voyagr_deploy")" 600 "the deploy key is mode 600"
+assert_contains "$out" "$(cat "$WORK/opt/artechive/ssh/voyagr_deploy.pub")" "a new public key is printed"
 assert_eq "$(cat "$WORK/keyscan.args")" "-q -p 2222 kennl.example" "known_hosts scans voyagr's host and port"
-assert_contains "$(cat "$WORK/etc/artechive/known_hosts")" "AAAAfixture" "known_hosts holds the scan"
-[[ -d "$WORK/opt/artechive/db" ]]; assert_eq $? 0 "the intake database folder is created"
+assert_contains "$(cat "$WORK/opt/artechive/ssh/known_hosts")" "AAAAfixture" "known_hosts holds the scan"
+assert_eq "$(stat -c %a "$WORK/opt/artechive/db")" 700 "the intake database folder is created mode 700"
 
-key_before="$(cat "$WORK/etc/artechive/voyagr_deploy")"
+key_before="$(cat "$WORK/opt/artechive/ssh/voyagr_deploy")"
 sed -i 's/^FORGEJO_BOT_TOKEN=$/FORGEJO_BOT_TOKEN=secret-token/; s/^REVIEW_API_KEY=$/REVIEW_API_KEY=secret-key/' "$DIR/deploy/.env"
 rm -f "$WORK/keyscan.args"
 out="$(run prep)"; status=$?
-assert_eq "$status" 0 "a rerun succeeds"
-assert_eq "$(cat "$WORK/etc/artechive/voyagr_deploy")" "$key_before" "a rerun keeps the deploy key"
+assert_eq "$status" 0 "a rerun without a tag succeeds"
+assert_eq "$(git -C "$DIR" describe --tags)" v1 "a rerun without a tag keeps the checkout"
+assert_eq "$(cat "$WORK/opt/artechive/ssh/voyagr_deploy")" "$key_before" "a rerun keeps the deploy key"
 assert_contains "$(cat "$DIR/deploy/.env")" "FORGEJO_BOT_TOKEN=secret-token" "a rerun keeps deploy/.env"
 assert_absent "$out" "fill in" "nothing to fill in once the values are set"
 assert_absent "$out" "secret-" "no secret is printed"
 assert_absent "$out" "ssh-ed25519" "no public key is printed for a kept key"
 assert_missing "$WORK/keyscan.args" "a kept known_hosts is not rescanned"
 
-set_tag v2
-out="$(run prep)"; status=$?
+out="$(run prep v2)"; status=$?
 assert_eq "$status" 0 "prep moves to a new tag"
 assert_eq "$(git -C "$DIR" describe --tags)" v2 "the new tag is checked out"
 assert_contains "$out" "add from .env.example: NEW_SETTING" "keys the new tag adds are listed"
 
 echo "# local edit" >> "$DIR/deploy/compose.yaml"
-out="$(run prep)"; status=$?
+out="$(run prep v1)"; status=$?
 assert_fails "$status" "prep refuses a checkout with local changes"
 assert_contains "$out" "local changes" "the refusal says why"
 git -C "$DIR" checkout -q -- deploy/compose.yaml
-
-: > "$CONF"
-out="$(run prep)"; status=$?
-assert_fails "$status" "prep needs ARTECHIVE_TAG"
-assert_contains "$out" "ARTECHIVE_TAG is not set" "the missing tag is named"
 
 # ── status ───────────────────────────────────────────────────────────────────
 sed -i "s#^VOYAGR_REPO=.*#VOYAGR_REPO=$VOYAGR#" "$DIR/deploy/.env"

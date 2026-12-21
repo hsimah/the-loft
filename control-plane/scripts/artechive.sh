@@ -1,30 +1,26 @@
 #!/usr/bin/env bash
-# artechive.sh — prepare artechive's checkout and host files, and check its health
+# artechive.sh — rebuild artechive's host layout, and check its health
 # Requires: root
 #
-#   loft-ctl -s artechive prep     check out ARTECHIVE_TAG (host.conf) in /srv/artechive and
-#                                  create deploy/.env, the voyagr deploy key, known_hosts and
-#                                  the intake database folder where missing
-#   loft-ctl -s artechive status   containers, site and intake /healthz, the intake route,
-#                                  and whether the live voyagr commit is main's head
+#   loft-ctl -s artechive prep [tag]  clone /srv/artechive or check out [tag] there, then create
+#                                     deploy/.env, /opt/artechive, the voyagr deploy key,
+#                                     known_hosts and the intake database folder where missing
+#   loft-ctl -s artechive status      containers, site and intake /healthz, the intake route,
+#                                     and whether the live voyagr commit is main's head
 #
 # Artechive's containers are defined in its own repository; this never starts
-# or stops them and never prints a secret. Paths come from deploy/.env, so a
-# host that moved the key keeps working. docs/services/artechive.md
+# or stops them, never overwrites deploy/.env or a key, and never prints a
+# secret. Paths come from deploy/.env. docs/services/artechive.md
 set -euo pipefail
 
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-HOST_CONF="${ARTECHIVE_HOST_CONF:-${REPO_DIR}/hosts/$(hostname)/host.conf}"
 DIR="${ARTECHIVE_DIR:-/srv/artechive}"
 REPO="${ARTECHIVE_REPO:-ssh://git@kennl.loft.hsimah.com:2222/hsimah-services/artechive.git}"
 URL="${ARTECHIVE_URL:-https://artefacts.loft.hsimah.com}"
-OWNER="${ARTECHIVE_OWNER:-1003:1003}" # the containers' uid:gid
+OWNER="${ARTECHIVE_OWNER:-1003:1003}" # littledog:pack-member, the containers' uid:gid
 ENV_FILE="${DIR}/deploy/.env"
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 note() { printf '  %s\n' "$*"; }
-
-TAG="${ARTECHIVE_TAG:-$(sed -nE 's/^ARTECHIVE_TAG="?([^"]*)"?$/\1/p' "$HOST_CONF" 2>/dev/null | tail -n 1)}"
 
 env_value() { # key — last value in deploy/.env, else in .env.example
   local f
@@ -43,26 +39,28 @@ as_owner() { # command...
 }
 g() { as_owner git -c safe.directory="$DIR" -C "$DIR" "$@"; }
 
-prep() {
-  [[ -n "$TAG" ]] || die "ARTECHIVE_TAG is not set in ${HOST_CONF}"
-  local key kh db host port pub missing empty v
+prep() { # [tag]
+  local tag="${1:-}" key kh db data host port pub missing empty v
 
-  if [[ -d "${DIR}/.git" ]]; then
-    g fetch --quiet --tags origin
-  else
+  if [[ ! -d "${DIR}/.git" ]]; then
+    [[ -n "$tag" ]] || die "no checkout at ${DIR}; give the release tag to clone"
     [[ ! -e "$DIR" || -z "$(ls -A "$DIR")" ]] || die "${DIR} exists and is not a git checkout"
     install -d -o "${SUDO_USER:-$(id -un)}" "$DIR"
     as_owner git clone --quiet "$REPO" "$DIR"
+  elif [[ -n "$tag" ]]; then
+    g fetch --quiet --tags origin
   fi
-  [[ -z "$(g status --porcelain --untracked-files=no)" ]] \
-    || die "${DIR} has local changes; commit or discard them first"
-  g -c advice.detachedHead=false checkout --quiet "refs/tags/${TAG}"
-  echo "checkout: ${DIR} at ${TAG} ($(g rev-parse --short HEAD))"
+  if [[ -n "$tag" ]]; then
+    [[ -z "$(g status --porcelain --untracked-files=no)" ]] \
+      || die "${DIR} has local changes; commit or discard them first"
+    g -c advice.detachedHead=false checkout --quiet "refs/tags/${tag}"
+  fi
+  echo "checkout: ${DIR} at $(g describe --tags --always)"
 
   if [[ -e "$ENV_FILE" ]]; then
     echo "env:      ${ENV_FILE} kept"
   else
-    install -m 600 "${DIR}/deploy/.env.example" "$ENV_FILE" # root-owned: it holds tokens
+    install -m 600 -o "$(stat -c %U "$DIR")" "${DIR}/deploy/.env.example" "$ENV_FILE"
     echo "env:      ${ENV_FILE} created from .env.example"
   fi
   # Keys a new tag added, and compose's required (${NAME?}) values left empty.
@@ -81,6 +79,9 @@ prep() {
   [[ -n "$key" && -n "$kh" && -n "$db" ]] \
     || die "VOYAGR_DEPLOY_KEY, VOYAGR_KNOWN_HOSTS and INTAKE_DB_DIR must be set in ${ENV_FILE}"
 
+  # /opt/artechive: what the service reads and writes, all littledog's.
+  data="$(dirname "$db")"
+  [[ -d "$data" ]] || install -d -m 755 -o "${OWNER%:*}" -g "${OWNER#*:}" "$data"
   [[ -d "$(dirname "$key")" ]] || install -d -m 700 -o "${OWNER%:*}" -g "${OWNER#*:}" "$(dirname "$key")"
   if [[ -e "$key" ]]; then
     echo "key:      ${key} kept"
@@ -106,7 +107,7 @@ prep() {
     echo "hosts:    ${kh} written for ${host}:${port:-22}"
   fi
 
-  install -d -o "${OWNER%:*}" -g "${OWNER#*:}" "$db"
+  install -d -m 700 -o "${OWNER%:*}" -g "${OWNER#*:}" "$db"
   echo "db:       ${db}"
 
   if [[ -n "${pub:-}" ]]; then
@@ -170,7 +171,7 @@ status() {
 }
 
 case "${1:-}" in
-  prep) prep ;;
+  prep) shift; prep "$@" ;;
   status) status; exit "$FAILED" ;;
-  *) die "usage: ${0##*/} prep | status" ;;
+  *) die "usage: ${0##*/} prep [tag] | status" ;;
 esac

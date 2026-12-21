@@ -17,7 +17,7 @@ Fleet configuration for The Loft: shared service definitions, per-host configura
 
 | Service | Host | Purpose |
 |---------|------|---------|
-| artechive | space-needle | Artefact archive at `artefacts.loft.hsimah.com`; deployed from `hsimah-services/artechive`, only the [Mushr route](services/mushr/Caddyfile) lives here |
+| [artechive](docs/services/artechive.md) | space-needle | Artefact archive for agent-made pages and documents; containers come from its own repository |
 | [capcom](docs/services/capcom.md) | space-needle | Home Assistant |
 | [clog](docs/services/clog.md) | viking | Inventory app — Nginx, PHP-FPM, SQLite |
 | [houstn](docs/services/houstn.md) | all (hub on space-needle) | Observability — Beszel, Uptime Kuma, Homepage, Glances |

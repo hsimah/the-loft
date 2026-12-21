@@ -61,9 +61,21 @@ paged() { # path [jq filter for the array in each page] → one JSON array
 }
 
 # https://github.com/O/R(.git), git@github.com:O/R(.git) or
-# ssh://git@github.com/O/R(.git) → O/R; nothing for other hosts.
+# ssh://(git@)github.com/O/R(.git) → O/R; nothing for other hosts. Forgejo
+# reports SSH mirrors without the user: ssh://github.com/O/R.git.
 github_repo() {
-  sed -nE 's#^(https://([^@/]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)([^/]+/[^/]+)$#\3#p' <<< "$1" | sed 's/\.git$//'
+  sed -nE 's#^(https://([^@/]+@)?github\.com/|git@github\.com:|ssh://([^@/]+@)?github\.com(:22)?/)([^/]+/[^/]+)$#\5#p' <<< "$1" | sed 's/\.git$//'
+}
+
+# Remove a deleted mirror's key from the GitHub repository, if it is there.
+remove_deploy_key() { # github_repo public_key
+  local body id
+  body="$(awk '{print $1" "$2}' <<< "$2")"
+  id="$(gh api --paginate "repos/$1/keys" \
+    | jq -rs --arg k "$body" 'add // [] | map(select((.key | split(" ")[:2] | join(" ")) == $k)) | first // empty | .id')"
+  [[ -n "$id" ]] || return 0
+  gh api -X DELETE "repos/$1/keys/${id}" > /dev/null
+  echo "   removed its deploy key from github.com/$1"
 }
 
 # Give the mirror's key write access to the GitHub repository, unless it already has it.
@@ -158,8 +170,13 @@ for repo in "${repos[@]}"; do
       failed=$((failed + 1))
       continue
     fi
-    for o in "${old[@]}"; do api "repos/${repo}/push_mirrors/${o}" -X DELETE > /dev/null; done
-    echo "   pushed; deleted ${old[*]}"
+    for o in "${old[@]}"; do
+      api "repos/${repo}/push_mirrors/${o}" -X DELETE > /dev/null
+      echo "   pushed; deleted ${o}"
+      # A duplicate SSH mirror (an earlier failed run) has a deploy key too.
+      key="$(jq -r --arg o "$o" 'map(select(.remote_name == $o)) | first | .public_key // ""' <<< "$group")"
+      [[ -z "$key" ]] || remove_deploy_key "$gh_repo" "$key"
+    done
   done < <(jq -r 'map(.gh) | unique | .[]' <<< "$mirrors")
 done
 

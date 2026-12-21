@@ -117,6 +117,7 @@ url="${!#}"
 case "$url" in
   */healthz) echo ok ;;
   */api/rules) printf "200 text/markdown; charset=utf-8" ;;
+  */api/artefacts) printf "${AUTH:-401}" ;;
   */status.json) printf "{\"id\":\"%s\",\"published_at\":\"2026-12-21T00:01:19Z\",\"artefacts\":2}" "${LIVE}" ;;
 esac'
 
@@ -124,10 +125,15 @@ out="$(LIVE="${VOYAGR_HEAD:0:12}" run status)"; status=$?
 assert_eq "$status" 0 "status passes when everything answers"
 assert_contains "$out" "OK    voyagr commit          ${VOYAGR_HEAD:0:12}" "the live commit matches main"
 assert_absent "$out" "FAIL" "no check fails"
+assert_contains "$out" "OK    intake auth" "/api/artefacts wants a token"
 
 out="$(LIVE="${VOYAGR_HEAD:0:12}" INTAKE=unhealthy run status)"; status=$?
 assert_fails "$status" "an unhealthy intake fails status"
 assert_contains "$out" "FAIL  artechive-intake       running unhealthy" "the unhealthy container is named"
+
+out="$(LIVE="${VOYAGR_HEAD:0:12}" AUTH=200 run status)"; status=$?
+assert_fails "$status" "an /api route open without a token fails status"
+assert_contains "$out" "FAIL  intake auth" "the open route is named"
 
 out="$(LIVE=0123456789ab run status)"; status=$?
 assert_eq "$status" 0 "a stale publish warns without failing"

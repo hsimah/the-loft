@@ -42,7 +42,8 @@ Diff `deploy/.env.example` against `deploy/.env` across tags; compose refuses to
 - the three containers are running (and healthy where they have a healthcheck);
 - `https://artefacts.loft.hsimah.com/healthz` answers `ok`;
 - `artechive-intake:3000/healthz` answers from inside Mushr, the path Caddy takes;
-- `/api/rules` reaches intake. It is intake's one unauthenticated route and answers 200 with Markdown; `/mcp` and the other `/api/*` routes answer 401 without a token;
+- `/api/rules` answers 200 with Markdown: it is public by design, and nginx would answer 404, so this proves `/api/*` reaches intake;
+- `/api/artefacts` answers 401 without a token, so token auth is on;
 - `status.json`'s live commit is voyagr's `main`. A mismatch only warns: sync runs every `SYNC_INTERVAL` seconds and holds back a commit that fails validation (`sudo docker logs artechive-sync`).
 
 Uptime Kuma should watch `/healthz` too ([open work](../../plans/maintenance.md)).

@@ -6,7 +6,7 @@
 #                                     deploy/.env, /opt/artechive, the voyagr deploy key,
 #                                     known_hosts and the intake database folder where missing
 #   loft-ctl -s artechive status      containers, site and intake /healthz, the intake route,
-#                                     and whether the live voyagr commit is main's head
+#                                     token auth, and whether the live voyagr commit is main's head
 #
 # Artechive's containers are defined in its own repository; this never starts
 # or stops them, never overwrites deploy/.env or a key, and never prints a
@@ -149,10 +149,14 @@ status() {
     fail "intake /healthz" "${body:-no answer}"
   fi
 
-  # /api/rules is intake's only unauthenticated route.
+  # /api/rules is public by design: Markdown proves /api/* reaches intake
+  # (nginx would 404). Any other /api route must want a token.
   code="$(curl -s -o /dev/null --max-time 10 -w '%{http_code} %{content_type}' "${URL}/api/rules")" || true
   if [[ "$code" == "200 text/markdown"* ]]; then ok "intake route" "${URL}/api/rules"
   else fail "intake route" "${URL}/api/rules answered ${code:-nothing} (expected 200 text/markdown)"; fi
+  code="$(curl -s -o /dev/null --max-time 10 -w '%{http_code}' "${URL}/api/artefacts")" || true
+  if [[ "$code" == 401 ]]; then ok "intake auth" "${URL}/api/artefacts wants a token"
+  else fail "intake auth" "${URL}/api/artefacts answered ${code:-nothing} without a token (expected 401)"; fi
 
   body="$(curl -fsS --max-time 10 "${URL}/status.json" 2>/dev/null)" || true
   live="$(jq -r '.id // empty' <<< "$body" 2>/dev/null)" || true

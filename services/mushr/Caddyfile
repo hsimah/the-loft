@@ -156,6 +156,21 @@ n8n.{$LOFT_DOMAIN} {
 	reverse_proxy n8n:5678
 }
 
+# artechive — artefact archive. Its containers are deployed from the
+# hsimah-services/artechive repo onto loft-proxy; only this route lives here.
+# Intake serves the MCP endpoint and REST API, nginx everything else. LAN and
+# Tailscale only; keep off the tunnel.
+artefacts.{$LOFT_DOMAIN} {
+	import cloudflare_tls
+	@intake path /mcp* /api/*
+	handle @intake {
+		reverse_proxy artechive-intake:3000
+	}
+	handle {
+		reverse_proxy artechive:8080
+	}
+}
+
 {$LOFT_DOMAIN} {
 	import cloudflare_tls
 	redir https://homepage.{$LOFT_DOMAIN}{uri}

@@ -32,6 +32,7 @@ assert_contains "$dockerfile" "RUN create-paperless-queue.sh" "queue is created 
 grep -qE '^FROM debian:trixie-[0-9]{8}-slim$' <<< "$dockerfile" && ok "base image pinned to a dated trixie tag" \
   || bad "base image pinned to a dated trixie tag" "$(grep '^FROM' <<< "$dockerfile")"
 assert_contains "$(cat "${PRINTER}/entrypoint.sh")" "-H resume" "jobs held for retry are resumed after a recreate"
+assert_contains "$(cat "${PRINTER}/entrypoint.sh")" '== "scheduler is running"' "waits on lpstat -r's output, since it always exits 0"
 
 # ── Backend ────────────────────────────────────────────────────────────────
 WORK="$(mktemp -d)"

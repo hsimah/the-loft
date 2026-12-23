@@ -89,10 +89,11 @@ start_mdns_advertising() {
   return 1
 }
 
+# lpstat -r exits 0 whether or not cupsd answers; only its output tells.
 wait_for_cupsd_to_accept_requests() {
   local _attempt
   for _attempt in $(seq 1 30); do
-    if lpstat -r >/dev/null 2>&1; then
+    if [[ "$(lpstat -r 2>/dev/null)" == "scheduler is running" ]]; then
       return 0
     fi
     sleep 1
